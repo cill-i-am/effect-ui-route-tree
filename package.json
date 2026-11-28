@@ -52,6 +52,9 @@
     "effect": "^4.1.6"
   },
   "devDependencies": {
+    "@changesets/cli": "3.1.0",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@7bff56b",
     "effect": "4.1.6",
     "typescript": "7.0.2"
@@ -59,7 +62,9 @@
   "scripts": {
     "build": "node src/tooling/build.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "changeset": "changeset",
+    "release:version": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund"
   },
   "license": "MIT",
   "author": "Cillian Barron",

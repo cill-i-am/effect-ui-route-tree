@@ -4,6 +4,14 @@ a convenience layer on top of Effect UI
 
 Give a nested route an Effect scope. A parent can admit a visit, read its data once and lend resources to its children. When the visitor leaves that branch, its finalizers run. This independent package uses Effect UI's typed routes, URL printer and browser history.
 
+## Install from npm
+
+Install the router with its tested Effect and Effect UI peers:
+
+```sh
+npm install effect-ui-route-tree effect@4.1.6 '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@7bff56b'
+```
+
 ## Run the working example
 
 From this source distribution, use Node 26 and npm 11. The example installs the tarball you build here. Its lockfile pins Effect 4.1.6 and the public Effect UI snapshot at commit `7bff56b`. The snapshot reports version `0.0.0`, so keep the URL pin when installing it in another application.
@@ -12,9 +20,10 @@ From this source distribution, use Node 26 and npm 11. The example installs the 
 npm ci
 npm test
 mkdir -p examples/project-desk/vendor
-npm pack --pack-destination examples/project-desk/vendor
-mv examples/project-desk/vendor/effect-ui-route-tree-0.28.2.tgz examples/project-desk/vendor/route-tree.tgz
+archive=$(npm pack --silent --pack-destination examples/project-desk/vendor)
+mv "examples/project-desk/vendor/$archive" examples/project-desk/vendor/route-tree.tgz
 cd examples/project-desk
+npm install --package-lock-only --ignore-scripts ./vendor/route-tree.tgz
 npm ci
 npm run build
 npm run dev
@@ -63,6 +72,8 @@ flowchart LR
 The complete example connects the segments to the browser with `atRoute` and `shareRefreshableSection`. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
 See **AGENTS.md** for the public entry points and browser-check command. The example and its verification source are in `examples/project-desk/` in the source distribution.
+
+For version PRs and reviewed npm releases, see [Maintaining the package](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/MAINTAINING.md).
 
 ## License
 

@@ -1,0 +1,106 @@
+// Exercise HTTP/1.1 origin lifetime while the built starter owns browser history.
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { setTimeout as delay } from "node:timers/promises"
+import { preview } from "vite"
+
+// Read Chrome's accessibility tree while the real boundary is still mounted.
+async function checkLiveRegion(page, role, politeness, text) {
+  await page.getByRole(role).filter({hasText:text}).waitFor()
+  const client = await page.context().newCDPSession(page)
+  try {
+    const {nodes} = await client.send("Accessibility.getFullAXTree")
+    const regions = nodes.filter(node => !node.ignored && node.role?.value === role)
+    assert.equal(regions.length, 1)
+    const [region] = regions
+    assert.equal(region.properties.find(property => property.name === "live")?.value.value, politeness)
+    const byId = new Map(nodes.map(node => [node.nodeId, node]))
+    function containsText(node) {
+      return node.name?.value === text || (node.childIds ?? []).some(id => containsText(byId.get(id)))
+    }
+    assert.ok(containsText(region), "The live region must contain the current message")
+  } finally { await client.detach() }
+}
+
+export async function verifyBodies(root, browser) {
+  const record = await readFile(new URL("../public/records/41.json", import.meta.url))
+  const closed = Promise.withResolvers()
+  let reads, scenario, finishBody
+  const server = await preview({
+    root, configFile: false, logLevel: "silent", preview: { host: "127.0.0.1", port: 0 },
+    plugins: [{
+      name: "desk-origin-fixture",
+      configurePreviewServer(host) {
+        host.middlewares.use((req, res, next) => {
+          if (req.url !== "/records/41.json") return next()
+          reads++
+          res.setHeader("Cache-Control", "no-store")
+          res.setHeader("Content-Type", "application/json")
+          if (scenario === "partial" || (scenario === "success" && reads === 1)) {
+            res.write(record.subarray(0, 1))
+            if (scenario === "partial") {
+              res.socket.once("close", () => closed.resolve(!res.writableEnded))
+            } else {
+              finishBody = () => res.end(record.subarray(1))
+            }
+          } else if (scenario === "503") {
+            res.writeHead(503).end("{}")
+          } else if (scenario === "malformed") {
+            res.end("{")
+          } else res.end(record)
+        })
+      }
+    }]
+  })
+  const origin = "http://127.0.0.1:" + server.httpServer.address().port
+  try {
+    for (scenario of ["partial", "success", "503", "malformed"]) {
+      reads = 0
+      const context = await browser.newContext()
+      try {
+        const page = await context.newPage()
+        page.setDefaultTimeout(5000)
+        // Wait until application code has started reading the incomplete body.
+        await page.addInitScript(() => {
+          const json = Response.prototype.json
+          Response.prototype.json = function (...args) {
+            if (new URL(this.url).pathname === "/records/41.json") window.startedDeskBody = true
+            return json.apply(this, args)
+          }
+        })
+        const heading = name => page.getByRole("heading", {name, exact:true}).waitFor()
+        const response = () => page.waitForResponse(r => r.url() === origin + "/records/41.json")
+        await page.goto(origin)
+        await heading("Project desk")
+        const pending = response()
+        await page.getByRole("link", {name:"Open coastal survey"}).click()
+        assert.equal((await pending).status(), scenario === "503" ? 503 : 200)
+        if (scenario === "partial") {
+          await page.waitForFunction(() => window.startedDeskBody)
+          await checkLiveRegion(page, "status", "polite", "Loading project…")
+          await page.goBack()
+          await heading("Project desk")
+          assert.equal(new URL(page.url()).pathname, "/")
+          assert.equal(await Promise.race([closed.promise, delay(2000, false, {ref:false})]), true,
+            "PARTIAL_BODY_STILL_OPEN: origin socket must close before context teardown")
+        } else if (scenario === "success") {
+          await page.waitForFunction(() => window.startedDeskBody)
+          finishBody()
+          await heading("Overview")
+          await page.goBack()
+          await heading("Project desk")
+          const forward = response()
+          await page.goForward()
+          assert.equal((await forward).status(), 200)
+          await heading("Overview")
+          assert.equal(new URL(page.url()).pathname, "/projects/41")
+        } else {
+          const problem = scenario === "503" ? "The record could not be loaded" : "The record was not valid JSON"
+          await heading(problem)
+          await checkLiveRegion(page, "alert", "assertive", problem)
+        }
+        assert.equal(reads, scenario === "success" ? 2 : 1)
+      } finally { await context.close() }
+    }
+  } finally { await server.close() }
+}

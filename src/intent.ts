@@ -1,0 +1,111 @@
+import { ScopedCache, Duration, Effect, Exit, Fiber, Queue, Scope, Stream } from "effect"
+
+/**
+ * Share only public, idempotent reads. Keys must include every input affecting
+ * the result (for example locale and revision). Never put session data,
+ * guards, redirects or writes here. Both callers use the same read owner.
+ */
+export const makePublicRead = <Key, A, E, R>(
+  lookup: (key: Key) => Effect.Effect<A, E, R>,
+  options: { readonly capacity?: number; readonly freshFor?: Duration.Input } = {}
+) => Effect.gen(function*() {
+  const capacity = options.capacity ?? 64
+  const freshness = Duration.fromInputUnsafe(options.freshFor ?? "0 millis")
+  if (!Number.isSafeInteger(capacity) || capacity < 1 || !Duration.isFinite(freshness) || Duration.toMillis(freshness) < 0) {
+    throw new RangeError("Expected finite freshness and a positive integer capacity")
+  }
+  const owner=yield* Effect.scope
+  const cache = yield* ScopedCache.makeWith({
+    // LRU eviction releases retained data, not a caller's active read. Keep
+    // acquisition alive through its result; then let the cache entry dispose
+    // its resources (immediately if evicted). Owner shutdown still interrupts IO.
+    lookup:(key:Key)=>Effect.flatMap(Effect.scope,entry=>Effect.acquireUseRelease(
+      Scope.fork(owner),
+      lease=>Effect.flatMap(Effect.forkIn(Scope.provide(lookup(key),lease),lease,{startImmediately:true}),Fiber.join),
+      (lease,exit)=>Exit.isSuccess(exit)?Scope.addFinalizer(entry,Scope.close(lease,Exit.void)):Scope.close(lease,exit)
+    )),
+    capacity,
+    timeToLive: exit => Exit.isSuccess(exit) ? freshness : Duration.zero
+  })
+  const read = (key: Key) => ScopedCache.get(cache, key)
+  return { read, warm: (key: Key) => read(key).pipe(Effect.ignore) }
+})
+
+/**
+ * Opt one link into intent warming. Cancels an unstarted hover/focus timer,
+ * but allows a started read to overlap the click. Closing the owner releases
+ * the listeners and its participation in the read. Does not navigate or run
+ * admission. Prefer native Router.prefetch for existing Effect UI Queries.
+ */
+export const listenPublicIntent = <R>(
+  link: HTMLAnchorElement,
+  warm: Effect.Effect<void, never, R>,
+  options: {
+    readonly delay?: Duration.Input
+    /** Default true. Disable eager press reads in scroll-first lists; focus, hover and real navigation are unchanged. */
+    readonly warmOnTouchStart?: boolean
+  } = {}
+) => Effect.gen(function*() {
+  const owner = yield* Effect.scope
+  let hovering = false
+  let focused = false
+  let active = false
+  let flight = false
+  const signals = Stream.callback<"wait" | "now" | "stop">(queue => Effect.acquireRelease(
+    Effect.sync(() => {
+      const update = () => {
+        const next = hovering || focused
+        if (active !== next) {
+          active = next
+          Queue.offerUnsafe(queue, next ? "wait" : "stop")
+        }
+      }
+      const enter = (event: PointerEvent) => {
+        if (event.pointerType === "touch") return
+        hovering = true
+        update()
+      }
+      const leave = (event: PointerEvent) => {
+        if (event.pointerType === "touch") return
+        hovering = false
+        update()
+      }
+      const focus = () => { focused = true; update() }
+      const blur = () => { focused = false; update() }
+      const warmOnTouchStart = options.warmOnTouchStart !== false
+      const touch = (event: PointerEvent) => {
+        if (event.pointerType === "touch" && event.isPrimary) Queue.offerUnsafe(queue, "now")
+      }
+      link.addEventListener("pointerenter", enter)
+      link.addEventListener("pointerleave", leave)
+      link.addEventListener("focus", focus)
+      link.addEventListener("blur", blur)
+      if (warmOnTouchStart) link.addEventListener("pointerdown", touch)
+      // The visitor can Tab onto real HTML before hydration attaches this
+      // scope. Adopt the still-current keyboard cue, not pointer hover or
+      // the last active element of an unfocused document. No event replay.
+      if (link.matches?.(":focus-visible") && link.ownerDocument?.hasFocus()) focus()
+      return () => {
+        link.removeEventListener("pointerenter", enter)
+        link.removeEventListener("pointerleave", leave)
+        link.removeEventListener("focus", focus)
+        link.removeEventListener("blur", blur)
+        if (warmOnTouchStart) link.removeEventListener("pointerdown", touch)
+      }
+    }),
+    remove => Effect.sync(remove)
+  ))
+  yield* signals.pipe(
+    Stream.switchMap(signal => signal === "stop" ? Stream.empty : Stream.fromEffect(Effect.gen(function*() {
+      if (signal === "wait") yield* Effect.sleep(options.delay ?? "50 millis")
+      if (flight) return
+      flight = true
+      yield* warm.pipe(
+        Effect.ensuring(Effect.sync(() => { flight = false })),
+        Effect.forkIn(owner)
+      )
+    }))),
+    Stream.runDrain,
+    Effect.forkScoped({ startImmediately: true })
+  )
+})

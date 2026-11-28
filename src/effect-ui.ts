@@ -1,0 +1,261 @@
+import { isLocalRedirect, unavailable } from "./present.js"
+import {isTargetList,makeReceiptController,type ReceiptController,type ReceiptRequest,type Refresh} from "./receipt.js"
+import type {AwaitVisit} from "./visit.js"
+export type {VisitOutcome} from "./visit.js"
+export type {RefreshReceipt} from "./receipt.js"
+import { Router } from "@effect/ui"
+import { Effect, type Duration, Option, Random, type Scope, Stream } from "effect"
+import { resolveLifecycle, type Boundary, type RouteRequest, type RouteChoice, type SelectedServices, type RouteSelector, type Snapshot } from "./core.js"
+
+export { redirectTo } from "./redirect-to.js"
+
+import type { RetryTicket } from "./retry-ticket.js"
+export { RetryTicket } from "./retry-ticket.js"
+export type Revalidation=string|RetryTicket
+/** A single target/ticket, or one explicit set of affected feature ids. The
+ * shallowest currently selected member covers all matching descendants. */
+export type RevalidationInput=Revalidation|readonly string[]
+export interface ObservedSnapshot<L> extends Snapshot<L> {
+ readonly boundary:Exclude<Boundary,{_tag:"Failed"}>|(Extract<Boundary,{_tag:"Failed"}>&{readonly retry:RetryTicket})
+}
+export interface ObserveOptions<R> {
+ readonly pendingAfter?:Duration.Input
+ readonly trace?:boolean
+ readonly pending?: "progressive" | "first"
+ /** A route ID invalidates only its currently matched subtree. */
+ readonly revalidate?: Stream.Stream<RevalidationInput,never,R>
+}
+export type SectionOutcome<L> =
+ | {readonly _tag:"Matched";readonly snapshot:ObservedSnapshot<L>}
+ | {readonly _tag:"Outside";readonly location:Router.Location}
+
+/** Matched snapshots only. A native sibling outside the observed union still retires the branch. */
+export function observe<U extends Router.Routes,C extends RouteChoice<U["Type"]>,R2=never>(
+  routes:U,
+  select:(location:U["Type"])=>C,
+  options?:ObserveOptions<R2>
+):Stream.Stream<ObservedSnapshot<U["Type"]>,never,Router.Router|SelectedServices<C>|R2>
+export function observe<U extends Router.Routes,R,R2=never>(
+  routes:U,
+  select:RouteSelector<U["Type"],R>,
+  options?:ObserveOptions<R2>
+):Stream.Stream<ObservedSnapshot<U["Type"]>,never,Router.Router|R|R2>
+export function observe<U extends Router.Routes,R,R2=never>(
+  routes:U,
+  select:RouteSelector<U["Type"],R>,
+  options:ObserveOptions<R2>={}
+):Stream.Stream<ObservedSnapshot<U["Type"]>,never,Router.Router|R|R2> {
+ return observeSection(routes,select,options).pipe(Stream.filter(e=>e._tag==="Matched"),Stream.map(e=>e.snapshot))
+}
+
+/** Observe a nested union without inventing a catch-all. Outside never carries old section data. */
+export function observeSection<U extends Router.Routes,C extends RouteChoice<U["Type"]>,R2=never>(
+  routes:U,
+  select:(location:U["Type"])=>C,
+  options?:ObserveOptions<R2>
+):Stream.Stream<SectionOutcome<U["Type"]>,never,Router.Router|SelectedServices<C>|R2>
+export function observeSection<U extends Router.Routes,R,R2=never>(
+  routes:U,
+  select:RouteSelector<U["Type"],R>,
+  options?:ObserveOptions<R2>
+):Stream.Stream<SectionOutcome<U["Type"]>,never,Router.Router|R|R2>
+export function observeSection<U extends Router.Routes,R,R2=never>(
+  routes:U,
+  select:RouteSelector<U["Type"],R>,
+  options:ObserveOptions<R2>={}
+):Stream.Stream<SectionOutcome<U["Type"]>,never,Router.Router|R|R2> {
+ return sectionSource(routes,select,options)
+}
+
+interface StampSink<L> {
+ begin:(seq:number,attempt:number)=>void
+ record:(value:SectionOutcome<L>,seq:number,attempt:number)=>void
+}
+
+function sectionSource<U extends Router.Routes,R,R2>(
+ routes:U, select:RouteSelector<U["Type"],R>, options:ObserveOptions<R2>, stamps?:StampSink<U["Type"]>, receipts?:ReceiptController
+):Stream.Stream<SectionOutcome<U["Type"]>,never,Router.Router|R|R2> {
+ return Stream.unwrap(Effect.gen(function*(){
+  const router=yield* Router.Router
+  const port=receipts?yield* receipts.connect(()=>router.location().seq):undefined
+  let hops=0
+  let expectedSequence:number|undefined
+  type L=U["Type"]
+  type Outside=Extract<SectionOutcome<L>,{_tag:"Outside"}>
+  type Departure={readonly exit:Outside;readonly seq:number;readonly attempt:number}
+  type Visit=RouteRequest<L>&{readonly seq:number;readonly attempt:number}
+  type Delivery={readonly snapshot:Snapshot<L>;readonly seq:number;readonly attempt:number}
+  const publish=(value:SectionOutcome<L>,seq:number,version:number)=>{
+   stamps?.record(value,seq,version)
+   if(value._tag==="Outside")port?.outside(seq,version)
+   else if(value.snapshot.boundary._tag!=="Pending")port?.terminal(seq,version,value.snapshot.boundary._tag)
+   return Option.some(value)
+  }
+  type Member={readonly id:string}
+  let selected:{readonly seq:number;readonly branch:readonly Member[]}|undefined
+  let carry:{readonly seq:number;readonly members:Set<Member>}|undefined
+  let attempt=0,matchedSeq:number|undefined
+  let issued:{readonly id:string;readonly segment:string;readonly seq:number}|undefined
+  const native=router.changes.pipe(Stream.map(location=>{
+   return {location,command:undefined as RevalidationInput|undefined}
+  }))
+  const basic=options.revalidate?Stream.merge(native,options.revalidate.pipe(Stream.map(command=>({location:router.location(),command})))):native
+  type Source={readonly location:Router.Location;readonly command:RevalidationInput|undefined;readonly receipt?:ReceiptRequest}
+  const requests:Stream.Stream<Source,never,R2>=port?Stream.merge(basic,port.requests.pipe(Stream.map(receipt=>({location:router.location(),command:receipt.command,receipt})))):basic
+  const inputs=requests.pipe(Stream.map(({location,command,receipt}):Option.Option<Visit|{outside:Departure}>=>{
+   if(receipt&&(!port?.owns(receipt)||receipt.seq!==location.seq)){port?.finish(receipt,"Abandoned");return Option.none()}
+   if(location.seq!==router.location().seq){port?.finish(receipt,"Abandoned");return Option.none()}
+   if(command===undefined){
+    // A native followed href can echo an identical visit (including a fragment
+    // edit). The browser owns scrolling; preserve admitted data and work. An
+    // Outside outcome, unlike a matched snapshot, exposes the raw Location.
+    if(matchedSeq===location.seq)return Option.none()
+    if(expectedSequence!==location.seq)hops=0
+    expectedSequence=undefined
+   }
+   let invalid:string|undefined
+   if(typeof command==="string"||isTargetList(command)){
+    // Reject an unrelated command before consuming the ticket, changing the
+    // shared replay stamp, re-decoding, or interrupting an actual load.
+    // The selected definition chain is authoritative even before a guard
+    // exposes its first frame. Caller target order and duplicates do not run
+    // multiple admissions, reserve separate receipts, or change membership.
+    const member=selected?.branch.find(typeof command==="string"?n=>n.id===command:n=>command.includes(n.id))
+    if(!member){port?.finish(receipt,"Rejected");return Option.none()}
+    if(selected!.seq!==location.seq){
+     // Awaited commands bind to a known selected visit, never to an unseen future tree.
+     if(receipt){port?.finish(receipt,"Rejected");return Option.none()}
+     // Native history has committed, but its Stream may not have delivered the
+     // selection. Only prior members can possibly be retained. Coalesce these
+     // references for this exact native sequence; all new members already load.
+     if(carry?.seq!==location.seq)carry={seq:location.seq,members:new Set()}
+     carry.members.add(member)
+     return Option.none()
+    }
+    invalid=member.id
+   }
+   else if(command!==undefined){
+    if(!issued||command?._tag!=="RouteRetry"||command.id!==issued.id||issued.seq!==location.seq){port?.finish(receipt,"Rejected");return Option.none()}
+    invalid=issued.segment
+   }
+   issued=undefined
+   // Match native Router.currentRoute/subscription: the host already decoded
+   // its own route. A separate union can use different schemas for the same tag.
+   const version=++attempt,parsed=routes===router.routes?Option.some(location.route):routes.parse(location.url)
+   port?.begin(location.seq,version,receipt);stamps?.begin(location.seq,version)
+   if(Option.isNone(parsed)){
+    matchedSeq=undefined;selected=undefined;carry=undefined
+    return Option.some({outside:{exit:{_tag:"Outside",location},seq:location.seq,attempt:version}})
+   }
+   matchedSeq=location.seq
+   return Option.some({location:parsed.value as L,seq:location.seq,attempt:version,...(invalid!==undefined&&{invalidateFrom:invalid})})
+  }),Stream.filter(Option.isSome),Stream.map(o=>o.value))
+  return resolveLifecycle<L,never,R2,R,Departure,Visit,Delivery>(inputs,select,{pending:options.pending??"progressive",trace:options.trace===true,...(options.pendingAfter!==undefined&&{pendingAfter:options.pendingAfter})},
+   (snapshot,input)=>({snapshot,seq:input.seq,attempt:input.attempt}),
+   options.revalidate===undefined&&!port?undefined:(input,branch)=>{
+    if(input.attempt!==attempt)return undefined
+    selected={seq:input.seq,branch}
+    const waiting=carry;carry=undefined
+    // Compare definitions, never identically named independent trees. The core
+    // still checks dependency keys and re-runs the destination's full admission.
+    return waiting?.seq===input.seq?branch.find(n=>waiting.members.has(n))?.id:undefined
+   }).pipe(
+   Stream.mapEffect(delivery=>Effect.gen(function*():Effect.fn.Return<Option.Option<SectionOutcome<L>>>{
+    if(delivery.seq!==router.location().seq||delivery.attempt!==attempt)return Option.none()
+    if("exit" in delivery)return publish(delivery.exit,delivery.seq,delivery.attempt)
+    const s=delivery.snapshot,boundary=s.boundary
+    if(boundary._tag!=="Failed")return publish({_tag:"Matched",snapshot:{...s,boundary}},delivery.seq,delivery.attempt)
+    let issue=boundary.issue
+    if(issue._tag==="Redirect"){
+     const to=issue.to,host=router.routes
+     const local=host.base()==="#"?to.startsWith("#")&&isLocalRedirect(to.slice(1)):isLocalRedirect(to)
+     const target=local?host.parse(to):Option.none()
+     if(Option.isNone(target)||host.print(target.value)===host.print(router.location().route)||++hops>8){
+      issue=unavailable("Invalid or looping route redirect.")
+     }else{
+      const sequence=router.location().seq
+      expectedSequence=sequence+1
+      const result=yield* router.navigate(to,{replace:true})
+      if(result!=="blocked"&&router.location().seq!==sequence)return Option.none()
+      expectedSequence=undefined
+      issue=unavailable(result==="blocked"?"Route redirect was blocked.":"Route redirect did not change location.")
+     }
+    }
+    if(delivery.seq!==router.location().seq||delivery.attempt!==attempt)return Option.none()
+    // Opaque random instance bits prevent different observers sharing a channel from
+    // accidentally consuming each other's attempt. No URL, input or payload is encoded.
+    const id=(yield* Random.nextInt).toString(36)+"."+(yield* Random.nextInt).toString(36)+"."+delivery.attempt.toString(36)
+    const ticket:RetryTicket={_tag:"RouteRetry",id}
+    issued={id,segment:boundary.segment,seq:delivery.seq}
+    return publish({_tag:"Matched",snapshot:{...s,boundary:{...boundary,issue,retry:ticket}}},delivery.seq,delivery.attempt)
+   })),Stream.filter(Option.isSome),Stream.map(o=>o.value))
+ }))
+}
+
+
+/** A live state signal, not a transition log or a route cache. */
+export interface SectionSession<L>{
+ readonly changes:Stream.Stream<SectionOutcome<L>>
+ readonly current:Effect.Effect<Option.Option<SectionOutcome<L>>>
+}
+
+/** Native ref-counted sharing. A read of current never starts a route, and
+ * checks native history even before an asynchronous changes subscriber runs. */
+export function shareSection<U extends Router.Routes,C extends RouteChoice<U["Type"]>,R2=never>(
+ routes:U,select:(location:U["Type"])=>C,options?:ObserveOptions<R2>
+):Effect.Effect<SectionSession<U["Type"]>,never,Scope.Scope|Router.Router|SelectedServices<C>|R2>
+export function shareSection<U extends Router.Routes,R,R2=never>(
+ routes:U,select:RouteSelector<U["Type"],R>,options?:ObserveOptions<R2>
+):Effect.Effect<SectionSession<U["Type"]>,never,Scope.Scope|Router.Router|R|R2>
+export function shareSection<U extends Router.Routes,R,R2=never>(
+ routes:U,select:RouteSelector<U["Type"],R>,options:ObserveOptions<R2>={}
+):Effect.Effect<SectionSession<U["Type"]>,never,Scope.Scope|Router.Router|R|R2> {
+ return sharedSession(routes,select,options)
+}
+
+/** Opt-in completion for a command targeting an already observed visit. */
+export interface RefreshableSectionSession<L> extends SectionSession<L>{readonly refresh:Refresh;readonly awaitVisit:AwaitVisit}
+export function shareRefreshableSection<U extends Router.Routes,C extends RouteChoice<U["Type"]>,R2=never>(
+ routes:U,select:(location:U["Type"])=>C,options?:ObserveOptions<R2>
+):Effect.Effect<RefreshableSectionSession<U["Type"]>,never,Scope.Scope|Router.Router|SelectedServices<C>|R2>
+export function shareRefreshableSection<U extends Router.Routes,R,R2=never>(
+ routes:U,select:RouteSelector<U["Type"],R>,options?:ObserveOptions<R2>
+):Effect.Effect<RefreshableSectionSession<U["Type"]>,never,Scope.Scope|Router.Router|R|R2>
+export function shareRefreshableSection<U extends Router.Routes,R,R2=never>(
+ routes:U,select:RouteSelector<U["Type"],R>,options:ObserveOptions<R2>={}
+):Effect.Effect<RefreshableSectionSession<U["Type"]>,never,Scope.Scope|Router.Router|R|R2>{
+ return Effect.suspend(()=>{
+  const controller=makeReceiptController()
+  return Effect.map(sharedSession(routes,select,options,controller),session=>({...session,refresh:controller.refresh,awaitVisit:controller.awaitVisit}))
+ })
+}
+function sharedSession<U extends Router.Routes,R,R2>(
+ routes:U,select:RouteSelector<U["Type"],R>,options:ObserveOptions<R2>,receipts?:ReceiptController
+):Effect.Effect<SectionSession<U["Type"]>,never,Scope.Scope|Router.Router|R|R2>{
+ return Effect.gen(function*(){
+  type State=SectionOutcome<U["Type"]>
+  const router=yield* Router.Router
+  let last:State|undefined,seq=-1,attempt=-1,live:object|undefined,closed=false
+  const source=Stream.unwrap(Effect.gen(function*(){
+   const owner={};live=owner;last=undefined
+   yield* Effect.addFinalizer(()=>Effect.sync(()=>{if(live===owner){live=undefined;last=undefined}}))
+   return sectionSource(routes,select,options,{
+    begin:(s,a)=>{if(live===owner){seq=s;attempt=a;last=undefined}},
+    record:(v,s,a)=>{if(live===owner&&s===seq&&a===attempt)last=v}
+   },receipts)
+  }))
+  const feed=yield* Stream.share(source,{capacity:1,strategy:"sliding",replay:1})
+  yield* Effect.addFinalizer(()=>Effect.sync(()=>{closed=true;live=undefined;last=undefined}))
+  // A detached stored value is never proof about the new native location,
+  // including Back to exactly the same URL and same-location revalidation.
+  const readLive=(value:State|undefined):State|undefined=>{
+   const location=router.location()
+   if(closed||live===undefined||location.seq!==seq||value!==last)return undefined
+   // A fragment-only pop can change the native location without publishing or
+   // advancing its sequence. Outside exposes that location to both live readers.
+   return value?._tag==="Outside"&&value.location!==location?{_tag:"Outside",location}:value
+  }
+  return {current:Effect.sync(()=>Option.fromNullishOr(readLive(last))),
+   changes:feed.pipe(Stream.map(readLive),Stream.filter((value):value is State=>value!==undefined))}
+ })
+}

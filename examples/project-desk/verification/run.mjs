@@ -1,0 +1,59 @@
+// Uses a caller-installed browser. No downloaded browsers or intercepted responses.
+import assert from "node:assert/strict"
+import { access, constants } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
+import { chromium } from "playwright-core"
+import { preview } from "vite"
+import { verifyBodies } from "./body.mjs"
+
+const root = fileURLToPath(new URL("../", import.meta.url))
+const executablePath = process.env.CHROMIUM_EXECUTABLE
+if (!executablePath) throw Error("Set CHROMIUM_EXECUTABLE to your installed Chromium or Chrome executable.")
+await access(executablePath, constants.X_OK)
+await access(new URL("../dist/index.html", import.meta.url)).catch(() => {
+  throw Error("Build the starter first with npm run build.")
+})
+
+const server = await preview({ root, logLevel: "silent", preview: { host: "127.0.0.1", port: 0 } })
+let browser
+try {
+  const origin = "http://127.0.0.1:" + server.httpServer.address().port
+  browser = await chromium.launch({ executablePath })
+  const page = await browser.newPage()
+  page.setDefaultTimeout(8000)
+  const records = []
+  const errors = []
+  page.on("pageerror", err => errors.push(err.message))
+  page.on("response", response => {
+    const url = new URL(response.url())
+    if (url.origin === origin && url.pathname.startsWith("/records/")) records.push([url.pathname, response.status()])
+  })
+  const shown = name => page.getByRole("heading", { name, exact: true }).waitFor()
+  await page.goto(origin + "/projects/41")
+  await shown("Overview")
+  const download = () => page.getByRole("link", { name: "Download record" }).getAttribute("href")
+  const firstUrl = await download()
+  assert.ok(firstUrl?.startsWith("blob:"))
+  await page.getByRole("link", { name: "Activity", exact: true }).click()
+  await shown("Activity log")
+  assert.equal(new URL(page.url()).pathname, "/projects/41/activity")
+  assert.equal(await page.locator("nav [aria-current=page]").textContent(), "Activity")
+  await page.goBack()
+  await shown("Overview")
+  assert.equal(new URL(page.url()).pathname, "/projects/41")
+  assert.equal(await download(), firstUrl, "The admitted parent should retain its download")
+  assert.deepEqual(records, [["/records/41.json", 200]], "RETAINED_RECORD_READS: one read across tabs and Back")
+  await page.goto(origin + "/projects/0")
+  await shown("Project not available")
+  assert.equal(records.length, 1, "A denied project must not request a record")
+  const nextRecord = page.waitForResponse(response => new URL(response.url()).pathname === "/records/42.json")
+  await page.goto(origin + "/projects/42")
+  assert.equal((await nextRecord).status(), 404, "MISSING_RECORD_STATUS: the host must return 404, not HTML")
+  await shown("Project not found")
+  assert.deepEqual(records, [["/records/41.json", 200], ["/records/42.json", 404]])
+  assert.deepEqual(errors, [])
+  await verifyBodies(root, browser)
+  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503 and malformed JSON")
+} finally {
+  try { await browser?.close() } finally { await server.close() }
+}

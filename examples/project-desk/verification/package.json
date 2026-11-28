@@ -1,0 +1,8 @@
+{
+  "name": "project-desk-browser-verification",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "playwright-core": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz"
+  }
+}

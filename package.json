@@ -1,0 +1,74 @@
+{
+  "name": "effect-ui-route-tree",
+  "version": "0.28.2",
+  "description": "Scoped nested route lifecycles for Effect UI",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
+    },
+    "./effect-ui": {
+      "types": "./dist/effect-ui.d.ts",
+      "import": "./dist/effect-ui.js",
+      "require": "./dist/effect-ui.js"
+    },
+    "./intent": {
+      "types": "./dist/intent.d.ts",
+      "import": "./dist/intent.js",
+      "require": "./dist/intent.js"
+    },
+    "./deferred": {
+      "types": "./dist/deferred.d.ts",
+      "import": "./dist/deferred.js",
+      "require": "./dist/deferred.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "require": "./dist/server.js"
+    },
+    "./panes": {
+      "types": "./dist/panes.d.ts",
+      "import": "./dist/panes.js",
+      "require": "./dist/panes.js"
+    },
+    "./present": {
+      "types": "./dist/present.d.ts",
+      "import": "./dist/present.js",
+      "require": "./dist/present.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "@effect/ui": "0.0.0",
+    "effect": "^4.1.6"
+  },
+  "devDependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@7bff56b",
+    "effect": "4.1.6",
+    "typescript": "7.0.2"
+  },
+  "scripts": {
+    "build": "node src/tooling/build.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "license": "MIT",
+  "author": "Cillian Barron",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cill-i-am/effect-ui-route-tree.git"
+  },
+  "homepage": "https://github.com/cill-i-am/effect-ui-route-tree#readme",
+  "bugs": {
+    "url": "https://github.com/cill-i-am/effect-ui-route-tree/issues"
+  }
+}

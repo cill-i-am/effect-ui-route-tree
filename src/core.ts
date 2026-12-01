@@ -1,6 +1,6 @@
 import { selectedLocation, selectedSegment } from "./selection.js"
 import { ownFrame } from "./frames.js"
-import { Cause, Clock, Context, Duration, Effect, Exit, Layer, Option, Queue, Scope, Stream, type Tracer } from "effect"
+import { Cause, Clock, Context, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Scope, Stream, type Tracer } from "effect"
 
 import { unavailable, type Frame, type RouteIssue } from "./present.js"
 
@@ -123,7 +123,11 @@ type ParentServices<L,P> = P extends Segment<L,unknown,infer R,unknown>?R:never
  * A nameable type lets a feature package emit its declarations without
  * exporting the private symbol or requiring consumers to annotate segments. */
 export interface SegmentServices<S> {readonly [availableServices]:S}
-type Available<P> = P extends SegmentServices<infer S>?S:never
+type SuppliedBy<P> = P extends SegmentServices<infer S>?S:never
+// Distribute over parent choices with the full candidate set held fixed.
+// A descendant may rely only on services present on every possible chain.
+type MissingFrom<P,Services> = P extends unknown?Exclude<Services,SuppliedBy<P>>:never
+type Available<P> = Exclude<SuppliedBy<P>,MissingFrom<P,SuppliedBy<P>>>
 type InheritedSegment<L,A,P,R,Adds=never> = Segment<L,A,ParentServices<L,P>|Exclude<R,Available<P>|Scope.Scope>,R> &
   SegmentServices<Available<P>|Adds>
 
@@ -505,7 +509,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
      i=end-1
      continue
     }
-    const result=yield* Effect.uninterruptibleMask(restore=>Effect.gen(function*(){
+    const loadFrame=Effect.uninterruptibleMask(restore=>Effect.gen(function*(){
      const scope=yield* Scope.fork(owner)
      const work=inBranch(Effect.suspend(()=>typeof plan==="string"?node.load(location,parent):plan.load(parent)).pipe(Scope.provide(scope)),services)
      const outcome=yield* Effect.exit(restore(options.trace?traced("route.load",{"route.depth":i,"route.group":1},work):work))
@@ -519,6 +523,14 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
      }else yield* closeRetiredScope(scope,outcome)
      return outcome
     }))
+    // A pending dependent owns resources before it has a committed frame.
+    // Both visit cancellation and parent retirement must join its cleanup.
+    const result=yield* (prefix&&!node[independentRead]
+     ? Effect.acquireUseRelease(
+        Effect.forkIn(loadFrame,prefix.scope,{startImmediately:true,uninterruptible:false}),
+        fiber=>Fiber.await(fiber).pipe(Effect.map(exit=>Exit.isSuccess(exit)?exit.value:exit)),
+        Fiber.interrupt)
+     : loadFrame)
     if(Exit.isFailure(result)){yield* fail(result.cause,node.id);return}
     if(mine!==epoch)return
    }

@@ -31,6 +31,8 @@ npm run dev
 
 Open the loopback address Vite prints. Choose **Open coastal survey**, switch to **Activity**, then use Back. Both tabs share the parent's survey record and download. Visit `/projects/0` to see the guard deny the visit before a record request starts.
 
+Open `/projects/41/retired` to see a missing section inside an existing project. **Return to project overview** uses the admitted project ID. The project record is reused when you follow the link and go Back. A missing project shows its own error without a project recovery link.
+
 ## Describe a branch
 
 ```ts

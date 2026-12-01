@@ -24,8 +24,9 @@ export const makeVisitWait=(native:()=>number)=>{
  })
  return {awaitVisit,close:()=>stop("Abandoned"),
   begin:(s:number,v:number)=>{
-   if(cell){if(cell.seq!==s||cell.version!==undefined&&cell.version!==v)stop("Abandoned");else cell.version=v}
+   // Completing the old Deferred can synchronously register a waiter for this visit.
    seq=s;version=v;outcome=undefined
+   if(cell){if(cell.seq!==s||cell.version!==undefined&&cell.version!==v)stop("Abandoned");else cell.version=v}
   },
   end:(s:number,v:number,result:End)=>{
    if(s!==seq||s!==native()||v!==version)return

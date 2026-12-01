@@ -1,34 +1,60 @@
-import { Command, Component, Mount, Route, Router, Subscription, UiSchema } from "@effect/ui"
+import { Command, Component, Head, Mount, Route, Router, Subscription, UiSchema } from "@effect/ui"
 import { BrowserHost, BrowserRouter, Html } from "@effect/ui/html"
-import { Context, Effect, Result, Schema as S, Stream } from "effect"
+import { Context, Effect, Result, Stream } from "effect"
+import * as S from "effect/Schema"
 import { atRoute, data, define, forbidden, notFound, unavailable } from "effect-ui-route-tree"
 import { RetryTicket, shareRefreshableSection } from "effect-ui-route-tree/effect-ui"
 
 const params = { id: S.Int }
+const sharedSearch = { scope: S.optionalKey(S.Literal("team")) }
 const routes = Route.union({
   Home: Route.make("/"),
   Project: Route.make("/projects/:id", { params }),
-  Activity: Route.make("/projects/:id/activity", { params }),
+  Activity: Route.make("/projects/:id/activity", { params, search: sharedSearch }),
+  ActivityLine: Route.make("/projects/:id/activity/entries/:line", { params: { ...params, line: S.Int }, search: sharedSearch }),
+  ProjectMissing: Route.make("/projects/:id/*", { params }),
+  InvalidProject: Route.make("/projects/*"),
   Missing: Route.make("/*")
 })
+const lineLinks = routes.subset(["ActivityLine"])
+const printActivity = routes.subset(["Activity"]).print
+function activityHref(id: number, scope: typeof routes.cases.Activity.Type.search.scope) {
+  return printActivity(routes.Activity({ params: { id }, search: scope === undefined ? {} : { scope } }))
+}
 type Location = typeof routes.Type
 const record = S.Struct({ id: S.Int, title: S.String, owner: S.String, activity: S.Array(S.String) })
 const available = S.Struct({ record, downloadUrl: S.String })
+const problemFields = { message: S.String, retry: S.optionalKey(RetryTicket) }
+const progressFields = { showCue: S.Boolean }
+const childPhase = UiSchema.TaggedEnum({ Ready: {}, Loading: progressFields, Line: { item: S.String }, Problem: problemFields })
 const phase = UiSchema.TaggedEnum({
-  Loading: {}, Home: {}, Open: { value: available }, Problem: { message: S.String, retry: S.optionalKey(RetryTicket) }
+  Loading: progressFields, Home: {}, Open: { value: available, child: childPhase }, Problem: problemFields
 })
+type DeskCrumb = { readonly label: string; readonly target?: typeof routes.cases.Project.Type }
+
+function breadcrumbs(route: Location, state: typeof phase.Type): DeskCrumb[] {
+  if (state._tag !== "Open") return []
+  const {record} = state.value
+  const child = state.child
+  if (route._tag === "Project" && child._tag === "Ready") return [{label:record.title}]
+  const trail: DeskCrumb[] = [{ label: record.title, target: routes.Project({params:{id:record.id}}) }]
+  if (route._tag === "Activity" && child._tag === "Ready") trail.push({label:"Activity"})
+  if (route._tag === "ActivityLine" && child._tag === "Line") trail.push({label: child.item})
+  return trail
+}
+
 const message = UiSchema.TaggedEnum({ Retry: { ticket: RetryTicket }, Settled: { route: routes, phase } })
 
 // The fixed sample is public. A production API must enforce its own authorization.
 const top = define<Location>().root("desk", () => "", () => Effect.void)
-type ProjectRoute = Extract<Location, { readonly _tag: "Project" | "Activity" }>
+type ProjectRoute = Extract<Location, { readonly _tag: "Project" | "Activity" | "ActivityLine" | "ProjectMissing" }>
 const project = define<ProjectRoute>().fromDeps(top, "project", {
   deps: route => route.params.id,
   beforeLoad: route => route.params.id > 0 ? Effect.void : Effect.fail(forbidden("Project not available")),
   load: id => Effect.gen(function*() {
     const response = yield* Effect.tryPromise({
       try: async signal => {
-        const res = await fetch("/records/" + id + ".json", { signal, headers: { Accept: "application/json" } })
+        const res = await fetch(routes.base() + "/records/" + id + ".json", { signal, headers: { Accept: "application/json" } })
         if (!res.ok) {
           await res.body?.cancel()
           return Result.fail(res.status === 404 ? notFound("Project not found") : unavailable("The record could not be loaded"))
@@ -57,10 +83,21 @@ const project = define<ProjectRoute>().fromDeps(top, "project", {
 })
 const overview = define<typeof routes.cases.Project.Type>().child(project, "overview", () => "", () => Effect.void)
 const activity = define<typeof routes.cases.Activity.Type>().child(project, "activity", () => "", () => Effect.void)
+const activityLine = define<typeof routes.cases.ActivityLine.Type>().child(project, "activity-line",
+  r => String(r.params.line), (r, parent) => {
+    const item = parent.record.activity[r.params.line - 1]
+    return item === undefined ? Effect.fail(notFound("Activity line " + r.params.line + " is unavailable")) : Effect.succeed(item)
+  })
+const unknownSection = define<typeof routes.cases.ProjectMissing.Type>().child(project, "missing-section", () => "",
+  () => Effect.fail(notFound("Project section not found")))
+const invalidProject = define<typeof routes.cases.InvalidProject.Type>().child(top, "invalid-project", () => "",
+  () => Effect.fail(notFound("Invalid project address")))
 const missing = define<typeof routes.cases.Missing.Type>().child(top, "missing", () => "", () => Effect.fail(notFound("Page not found")))
 const select = routes.match({
   Home: loc => atRoute(loc, top), Project: loc => atRoute(loc, overview),
-  Activity: loc => atRoute(loc, activity), Missing: loc => atRoute(loc, missing)
+  ActivityLine: loc => atRoute(loc, activityLine),
+  Activity: loc => atRoute(loc, activity), ProjectMissing: loc => atRoute(loc, unknownSection),
+  InvalidProject: loc => atRoute(loc, invalidProject), Missing: loc => atRoute(loc, missing)
 })
 const connect = shareRefreshableSection(routes, select, {pendingAfter: "80 millis"})
 class DeskSession extends Context.Service<DeskSession, Effect.Success<typeof connect>>()("desk/session") {}
@@ -83,48 +120,74 @@ const screen = Html.component({
   name: "ProjectDesk", props: S.Struct({ route: routes }), model: S.Struct({ route: routes, phase }),
   message, restore: false
 }).make({
-  init: ({props}) => ({ route: props.route, phase: phase.Loading() }),
+  init: ({props}) => ({ route: props.route, phase: phase.Loading({showCue:false}) }),
   update: {
     Retry: ($, {ticket}) => $.evolve({}).run(Command.asNoop(RetryRead.make({ticket}))),
     Settled: ($, {route, phase}) => $.evolve({route, phase})
   },
+  head: ({model}) => [Head.title([...breadcrumbs(model.route,model.phase).map(c => c.label).reverse(), "Project desk"].join(" · "))],
   subscriptions: () => [Subscription.make("project-tree", Stream.unwrap(Effect.map(DeskSession, session =>
     session.changes.pipe(Stream.filter(entry => entry._tag === "Matched"), Stream.map(({snapshot}) => {
       const value = data(snapshot, project)
+      const item = data(snapshot, activityLine)
       const b = snapshot.boundary
-      const view = b._tag === "Failed" ? phase.Problem({
+      const child = b._tag === "Failed" ? childPhase.Problem({
         message: b.issue._tag === "Redirect" ? "Redirect unavailable" : b.issue.message,
         ...(b.issue._tag === "Unavailable" && {retry: b.retry})
-      }) : b._tag === "Pending" ? phase.Loading() : value ? phase.Open({value}) : phase.Home()
+      }) : b._tag === "Pending" ? childPhase.Loading({showCue:b.indicator !== "waiting"}) :
+        item === undefined ? childPhase.Ready() : childPhase.Line({item})
+      const view = value ? phase.Open({value, child}) :
+        child._tag === "Problem" ? phase.Problem(child) :
+        child._tag === "Loading" ? phase.Loading(child) : phase.Home()
       return message.Settled({route:snapshot.location, phase:view})
     })))))],
   view: (h, m) => {
+    const problem = (issue: { readonly message: string; readonly retry?: typeof RetryTicket.Type | undefined }, nested = false,
+      recovery?: { readonly href: string; readonly label: string }) =>
+      h.section(h.div.attr("role","alert").children(nested ? h.h2(issue.message) : h.h1(issue.message)),
+        issue.retry ? h.button.onMount(retryFocus()).on("click",message.Retry({ticket:issue.retry})).children("Retry") : null,
+        recovery ? h.a.attr("href", recovery.href).children(recovery.label) : null)
     const content = () => {
       switch (m.phase._tag) {
-        case "Loading": return h.p.attr("role","status").children("Loading project…")
-        case "Problem": return h.section(h.div.attr("role","alert").children(h.h1(m.phase.message)),
-          m.phase.retry ? h.button.onMount(retryFocus()).on("click",message.Retry({ticket:m.phase.retry})).children("Retry") : null)
+        case "Loading": return h.p.attr("role","status").children(m.phase.showCue ? "Loading project…" : "")
+        case "Problem": return problem(m.phase)
         case "Home": return h.section(h.h1("Project desk"),
           h.a.attr("href", routes.print(routes.Project({params:{id:41}}))).children("Open coastal survey"))
         case "Open": {
           const {record:r, downloadUrl} = m.phase.value
           const inActivity = m.route._tag === "Activity"
+          const activityCurrent = inActivity ? "page" : m.route._tag === "ActivityLine" ? "location" : "false"
+          const scope = m.route._tag === "Activity" || m.route._tag === "ActivityLine" ? m.route.search.scope : undefined
+          const overviewHref = routes.print(routes.Project({params:{id:r.id}}))
+          const recovery = m.route._tag === "ProjectMissing" ? {href:overviewHref, label:"Return to project overview"} :
+            m.route._tag === "ActivityLine" ? {href:activityHref(r.id, scope), label:"Return to activity"} : undefined
+          const rowHref = (line: number) => lineLinks.print(lineLinks.ActivityLine({params: { id:r.id, line }, search: scope === undefined ? {} : { scope }}))
           return h.article(h.h1(r.title),
             h.nav.attr("aria-label","Project sections").children(
-              h.a.attr("href",routes.print(routes.Project({params:{id:r.id}}))).attr("aria-current",inActivity?"false":"page").children("Overview"),
-              h.a.attr("href",routes.print(routes.Activity({params:{id:r.id}}))).attr("aria-current",inActivity?"page":"false").children("Activity")
+              h.a.attr("href",overviewHref).attr("aria-current",m.route._tag==="Project"?"page":"false").children("Overview"),
+              h.a.attr("href",activityHref(r.id, scope)).attr("aria-current",activityCurrent).children("Activity")
             ),
-            inActivity ? h.section(h.h2("Activity log"), h.ul(r.activity.map(item => h.li(item)))) :
+            m.phase.child._tag === "Problem" ? problem(m.phase.child, true, recovery) :
+              m.phase.child._tag === "Loading" ? h.p.attr("role","status").children(m.phase.child.showCue ? "Loading section…" : "") :
+              m.phase.child._tag === "Line" ? h.h2(m.phase.child.item + " · " + (scope ?? "public")) :
+              inActivity ? h.section(h.h2("Activity log"), h.ul(r.activity.map((item,index) => h.li(h.a.attr("href",rowHref(index+1)).children(item))))) :
               h.section(h.h2("Overview"), h.p("Owner: " + r.owner)),
             h.a.attr("href",downloadUrl).attr("download","project-"+r.id+".json").children("Download record"))
         }
       }
     }
-    return h.section(h.header(h.a.attr("href", routes.print(routes.Home())).attr("data-desk-home","").children("All projects")), content())
+    const trail = breadcrumbs(m.route,m.phase)
+    const crumbs = trail.length ? h.nav.attr("aria-label","Breadcrumb").children(h.ol(trail.map(c =>
+      h.li(c.target ? h.a.attr("href",routes.print(c.target)).children(c.label) :
+        h.span.attr("aria-current","page").children(c.label))))) : null
+    return h.section(h.header(h.a.attr("href", routes.print(routes.Home())).attr("data-desk-home","").children("All projects")), crumbs, content())
   }
 })
 const container = document.getElementById("app")
 if (!container) throw Error("The page needs a main element with id=app")
+// Vite supplies a path such as /team/desk/. Plain root hosts can omit it.
+const mount = container.dataset.routeBase
+const base = mount?.startsWith("/") ? mount.replace(/\/$/, "") : ""
 Effect.runFork(Effect.scoped(Effect.gen(function*(){
   const session = yield* connect
   yield* BrowserHost.mountEffect(screen, Router.props(routes), container).pipe(
@@ -132,4 +195,4 @@ Effect.runFork(Effect.scoped(Effect.gen(function*(){
     Effect.provide(RetryRead.toLayer(Effect.succeed(({ticket}) =>
       Effect.asVoid(session.refresh(ticket, {timeout:"5 seconds"}))))))
   yield* Effect.never
-})).pipe(Effect.provide(BrowserRouter.layer({routes}))))
+})).pipe(Effect.provide(BrowserRouter.layer({routes, base}))))

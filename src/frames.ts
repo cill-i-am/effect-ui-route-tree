@@ -6,6 +6,8 @@ import type { Frame } from "./present.js"
 // but cloning/serializing it cannot attest which typed segment produced its value.
 const frameOwner=Symbol.for("effect-ui-route-tree/internal/v1/frame-owner")
 type OwnedFrame=Frame & {readonly [frameOwner]:object}
+type FrameSource = Segment<never,unknown,unknown,unknown>
+type Loaded<S> = S extends Segment<never,infer A,unknown,unknown> ? A : never
 export function ownFrame(node:{readonly id:string},key:string,value:unknown):OwnedFrame {
  // The same envelope reaches external renderers and the next retained child.
  // Only the envelope is ours: never freeze the loader’s value or service.
@@ -17,9 +19,13 @@ function frameOf<L,A,R>(snapshot:Snapshot<unknown>,segment:Segment<L,A,R,unknown
   return snapshot.frames.find(frame=>(frame as Partial<OwnedFrame>)[frameOwner]===segment) as Frame<A>|undefined
 }
 /** Locate this exact admitted segment in this snapshot, independently of its loaded value. */
-export function matchFrame<L,A,R>(snapshot:Snapshot<unknown>,segment:Segment<L,A,R,unknown>):Option.Option<Frame<A>> {
+export function matchFrame<L,A,R>(snapshot:Snapshot<unknown>,segment:Segment<L,A,R,unknown>):Option.Option<Frame<A>>
+export function matchFrame<S extends FrameSource>(snapshot:Snapshot<unknown>,segment:S):Option.Option<Frame<Loaded<S>>>
+export function matchFrame(snapshot:Snapshot<unknown>,segment:FrameSource):Option.Option<Frame<unknown>> {
   return Option.fromNullishOr(frameOf(snapshot,segment))
 }
-export function data<L,A,R>(snapshot:Snapshot<unknown>,segment:Segment<L,A,R,unknown>):A|undefined {
+export function data<L,A,R>(snapshot:Snapshot<unknown>,segment:Segment<L,A,R,unknown>):A|undefined
+export function data<S extends FrameSource>(snapshot:Snapshot<unknown>,segment:S):Loaded<S>|undefined
+export function data(snapshot:Snapshot<unknown>,segment:FrameSource):unknown {
   return frameOf(snapshot,segment)?.value
 }

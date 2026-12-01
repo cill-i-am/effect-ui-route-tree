@@ -38,7 +38,7 @@ export const makePaneRestoration=(options:{
   positions.delete(slot);positions.set(slot,xy)
   if(positions.size>capacity)positions.delete(positions.keys().next().value!)
  }
- const bind:PaneRestoration["bind"]=(element,name,{content,restore:hostTraversal,rowAnchor}={})=>Effect.gen(function*(){
+ const bind:PaneRestoration["bind"]=(element,name,{content,restore:hostTraversal,rowAnchor}:Parameters<PaneRestoration["bind"]>[2]={})=>Effect.gen(function*(){
   // BrowserRouter can be hosted in another window. Never borrow the module's
   // history key for an embedded/detached pane; explicit host keys still win.
   const doc=element.ownerDocument,key=options.entryKey??(()=>nativeKey(doc))

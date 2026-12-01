@@ -61,7 +61,7 @@
   },
   "scripts": {
     "build": "node src/tooling/build.mjs",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && tsc -p test/tsconfig.json && tsc -p test/tsconfig.json --exactOptionalPropertyTypes false && node --test test/*.test.mjs",
     "prepack": "npm run build",
     "changeset": "changeset",
     "release:version": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund"

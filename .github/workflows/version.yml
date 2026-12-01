@@ -1,0 +1,29 @@
+name: Prepare version PR
+on:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: changesets-main
+jobs:
+  version:
+    if: github.repository == 'cill-i-am/effect-ui-route-tree'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.13.1
+      - run: npm ci --ignore-scripts --no-audit
+      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d
+        with:
+          version: npm run release:version
+          title: "chore: version package"
+          commit: "chore: version package"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

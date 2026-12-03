@@ -73,6 +73,66 @@ flowchart LR
 
 The complete example connects the segments to the browser with `atRoute` and `shareRefreshableSection`. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
+## Provide a route-owned service
+
+Use `define().provide` when a parent owns a service, such as a scoped project client, that its child loaders need. Supply an Effect `Layer` through `layer`. The router builds it after admission, using the parent's decoded dependency key, and releases it when the parent leaves or reloads. Children use the service directly; it is not view data passed from `data(snapshot, parent)`.
+
+This example switches between two child routes with different typed search fields, then visits another project. Save it as `provider.mts` and run `node provider.mts`:
+
+```ts
+import { Route, Router } from "@effect/ui"
+import { Context, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
+import { atRoute, data, define, matchFrame } from "effect-ui-route-tree"
+import { shareSection, type ObservedSnapshot } from "effect-ui-route-tree/effect-ui"
+
+const params = { id: Schema.Int }
+const routes = Route.union({
+  Activity: Route.make("/projects/:id/activity", { params, search: { edition: Schema.Int } }),
+  Review: Route.make("/projects/:id/review", { params, search: { language: Schema.Literals(["en", "ga"]) } })
+})
+class ProjectSource extends Context.Service<ProjectSource, { readonly id: number }>()("ProjectSource") {}
+const opened: number[] = [], closed: number[] = []
+const source = define<typeof routes.Type>().provide(undefined, "project-source", {
+  deps: route => route.params.id,
+  layer: id => Layer.effect(ProjectSource, Effect.acquireRelease(
+    Effect.sync(() => { opened.push(id); return { id } }),
+    client => Effect.sync(() => { closed.push(client.id) })
+  ))
+})
+const activity = define<typeof routes.cases.Activity.Type>().fromDeps(source, "activity", {
+  deps: route => route.search.edition,
+  load: edition => ProjectSource.useSync(client => `Project ${client.id} edition ${edition}`)
+})
+const review = define<typeof routes.cases.Review.Type>().fromDeps(source, "review", {
+  deps: route => route.search.language,
+  load: language => ProjectSource.useSync(client => `Project ${client.id} review ${language}`)
+})
+const select = routes.match({
+  Activity: route => atRoute(route, activity), Review: route => atRoute(route, review)
+})
+
+const program = Effect.gen(function* () {
+  const router = yield* Router.Router
+  const section = yield* shareSection(routes, select)
+  const ready = yield* Queue.unbounded<ObservedSnapshot<typeof routes.Type>>()
+  yield* section.changes.pipe(Stream.runForEach(event =>
+    event._tag === "Matched" && event.snapshot.boundary._tag === "Ready"
+      ? Queue.offer(ready, event.snapshot) : Effect.void), Effect.forkScoped({ startImmediately: true }))
+  const first = yield* Queue.take(ready)
+  const providerAdmitted = Option.isSome(matchFrame(first, source)) && data(first, source) === undefined
+  yield* router.navigate(routes.print(routes.Review({ params: first.location.params, search: { language: "ga" } })))
+  const second = yield* Queue.take(ready)
+  yield* router.navigate(routes.print(routes.Review({ params: { id: 42 }, search: { language: "ga" } })))
+  const third = yield* Queue.take(ready)
+  return { activity: data(first, activity), review: data(second, review), other: data(third, review), providerAdmitted }
+})
+const result = await Effect.runPromise(program.pipe(Effect.scoped,
+  Effect.provide(Router.memory({ routes, url: "/projects/41/activity?edition=7" })), Effect.timeout("3 seconds")))
+console.log(JSON.stringify({ ...result, opened, closed }))
+```
+
+Both `opened` and `closed` are `[41, 42]`. The first project serves both children; the second project gets its own service. Use `matchFrame` to tell whether a provider was admitted, because the provider's frame value is `void`. If a child is placed outside the provider, its Effect service requirement remains visible to TypeScript. Supply it from a different owner only if that is the intended lifetime.
+
 ## Render inside a request scope
 
 On the server, decode the location at the host boundary, then select the route tree using `effect-ui-route-tree/server`. Use `withRouteResult` when you finish rendering inside its callback. For a response body that reads a route resource later, use `acquireRouteResult` in a fresh request scope that stays open until the host finishes or cancels that body. Do not return a lazy stream from `withRouteResult` or from a scope that ends before the body is consumed.

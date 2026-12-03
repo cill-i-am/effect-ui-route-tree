@@ -6,9 +6,10 @@ import {createRequire} from "node:module"
 import {dirname,join,resolve} from "node:path"
 import {fileURLToPath} from "node:url"
 import {Route,Router} from "@effect/ui"
-import {Effect,Exit,Queue,Scope,Stream} from "effect"
-import {define,unavailable} from "effect-ui-route-tree"
+import {Context,Effect,Exit,Layer,Option,Queue,Scope,Stream} from "effect"
+import {data,define,matchFrame,unavailable} from "effect-ui-route-tree"
 import {shareRefreshableSection} from "effect-ui-route-tree/effect-ui"
+import {withRouteResult} from "effect-ui-route-tree/server"
 
 const root=fileURLToPath(new URL("../",import.meta.url))
 const readme=readFileSync(join(root,"README.md"),"utf8")
@@ -41,6 +42,39 @@ function assertCompiles(compile,path){
   assert.equal(result.status,0,result.stdout+result.stderr)
  }
 }
+
+test("the documented route-owned service is retained across child links and disposed across owner changes",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Provide a route-owned service")
+ const path=file("provider",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{activity:"Project 41 edition 7",review:"Project 41 review ga",other:"Project 42 review ga",providerAdmitted:true,opened:[41,42],closed:[41,42]})
+ const misplaced=code.replace('fromDeps(source, "review"','fromDeps(undefined, "review"')
+ assert.notEqual(misplaced,code)
+ for(const exact of [true,false]){
+  const rejected=compile(file(`misplaced-${exact}`,misplaced),exact)
+  assert.notEqual(rejected.status,0)
+  assert.match(rejected.stdout+rejected.stderr,/ProjectSource/)
+ }
+}))
+
+test("holdout: request-scoped providers build separately even when both requests select the same layer",()=>{
+ const Source=Context.Service("readme/ArchiveSource")
+ let next=0;const releases=[]
+ const shared=Layer.effect(Source,Effect.acquireRelease(Effect.sync(()=>++next),id=>Effect.sync(()=>releases.push(id))))
+ const d=define(),owner=d.provide(undefined,"archive",{deps:r=>r.id,layer:()=>shared})
+ const child=d.child(owner,"report",()=>"report",()=>Source.useSync(id=>id))
+ const request=id=>withRouteResult({id},()=>child,{timeout:500},result=>Effect.gen(function*(){
+  assert.equal(result._tag,"Ready")
+  assert.ok(Option.isSome(matchFrame(result.snapshot,owner)))
+  assert.equal(data(result.snapshot,owner),undefined)
+  return data(result.snapshot,child)
+ }))
+ return Effect.runPromise(Effect.all([request("A"),request("B")],{concurrency:2})).then(values=>{
+  assert.deepEqual(values.sort(),[1,2]);assert.deepEqual(releases.sort(),[1,2])
+ })
+})
 
 test("the documented server recipe keeps a borrowed handle alive through body consumption",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Render inside a request scope")

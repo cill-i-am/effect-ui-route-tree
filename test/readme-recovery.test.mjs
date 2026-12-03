@@ -119,6 +119,25 @@ test("the documented native anchors distinguish exact report from containing pro
  assert.equal(anchors(JSON.parse(negative.stdout)[0]).filter(a=>a.current==="page").length,2,"tag-only comparison must reveal two falsely current editions")
 }))
 
+test("the typed search retention example preserves only permitted filters and native history",()=>coldConsumer(({file,compile,dir})=>{
+ const documented=readme.split("\n### Carry selected search fields between routes\n")[1]?.match(/\n```ts\n([\s\S]*?)\n```/)?.[1]
+ assert.ok(documented)
+ const excerpt=file("documented-retention",documented);assertCompiles(compile,excerpt)
+ const code=readFileSync(join(root,"test","search-retention-case.mts"),"utf8"),path=file("retain-search",code)
+ assertCompiles(compile,path)
+ const run=path=>spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ const printed=run(excerpt);assert.equal(printed.status,0,printed.stdout+printed.stderr);assert.equal(printed.stdout.trim(),"/project/7/report/A?filter=open&edition=2")
+ const result=run(path);assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(result.stdout.trim().split("\n").map(line=>JSON.parse(line)),[
+  {canonical:"/project/7/report/A?filter=open&edition=2",defaultCanonical:"/project/7/report/B?edition=3",back:"/project/7/list?edition=9",reads:["A:2","B:3"],invalid:"NotFound"},
+  {holdout:"/archive/%C3%89t%C3%A9/entry/new?language=ga&revision=4",default:"/archive/%C3%89t%C3%A9/entry/new?revision=4",back:"/archive/%C3%89t%C3%A9?language=ga&draft=old",malformed:"NotFound"}
+ ])
+ const wrong=code.replace("filter:from.search.filter,edition}})","filter:from.search.filter,edition:from.search.edition}})")
+ assert.notEqual(wrong,code)
+ const stale=file("stale-edition",wrong);assertCompiles(compile,stale)
+ const rejected=run(stale);assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/edition/)
+}))
+
 test("holdout: base-prefixed archive links compare normalized search and the decoded shelf key",()=>coldConsumer(({file,compile,dir})=>{
  const code=String.raw`
 import {Route} from "@effect/ui"

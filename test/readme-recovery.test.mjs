@@ -42,6 +42,22 @@ function assertCompiles(compile,path){
  }
 }
 
+test("the documented server recipe keeps a borrowed handle alive through body consumption",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Render inside a request scope")
+ const path=file("server",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{buffered:"Report A",streamed:["Report B"],releases:["A","B"]})
+ const escaped=code.replace("return yield* Stream.runCollect(body)","return body").replace("streamed: yield* streamed","streamed: yield* Stream.runCollect(yield* streamed)")
+ assert.notEqual(escaped,code)
+ const misuse=file("escaped",escaped)
+ assertCompiles(compile,misuse)
+ const rejected=spawnSync(process.execPath,[misuse],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.notEqual(rejected.status,0)
+ assert.match(rejected.stderr,/Report handle is closed/)
+}))
+
 test("the original Describe a branch recipe compiles through the consumer export map",()=>coldConsumer(({file,compile})=>{
  assertCompiles(compile,file("describe",snippet("Describe a branch")))
 }))

@@ -66,9 +66,11 @@ export const makeReceiptController=()=>{
   })
   request=send
   yield* Effect.addFinalizer(()=>Effect.sync(()=>{
+   // A visit waiter can resume synchronously and submit another command.
+   // Detach both entry points before completing any caller on this port.
    if(wait===visits.awaitVisit)wait=undefined
-   visits.close()
    if(request===send)request=undefined
+   visits.close()
    finish(active,"Abandoned");Queue.shutdownUnsafe(queue)
   }))
   return {requests:Stream.fromQueue(queue),owns:(r:ReceiptRequest)=>active===r,finish,bindAttempt,

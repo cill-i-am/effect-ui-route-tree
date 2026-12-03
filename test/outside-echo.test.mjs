@@ -30,7 +30,8 @@ test("primary: identical outside href echoes do not reparse or republish the sec
   const last=yield* Queue.take(events)
   assert.equal(last._tag,"Outside")
   assert.equal(last.location.hash,"#next")
-  assert.deepEqual(parsed,Array(3).fill(href))
+  // Distinct fragments still notify, but an unchanged path/search needs no new decode.
+  assert.deepEqual(parsed,[href])
  }))
 })
 

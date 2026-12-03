@@ -154,8 +154,11 @@ function sectionSource<U extends Router.Routes,R,R2>(
    // A subset observes the host winner, including literal-sibling precedence.
    // It must not promote a different match by rerunning its smaller table.
    const version=++attempt
+   // A fragment-only native update has the same path/search and visit. Reuse
+   // the known miss, but still publish the new Outside location below.
+   const sameOutside=command===undefined&&outsideLocation?.seq===location.seq&&outsideLocation.url===location.url
    const parsed=routes===router.routes||subset&&Object.hasOwn(subset,location.route._tag)
-    ?Option.some(location.route):subset?Option.none():routes.parse(location.url)
+    ?Option.some(location.route):subset||sameOutside?Option.none():routes.parse(location.url)
    port?.begin(location.seq,version,receipt);stamps?.begin(location.seq,version)
    // An accepted refresh can supersede a redirect without changing native history.
    if(pendingDispatch){

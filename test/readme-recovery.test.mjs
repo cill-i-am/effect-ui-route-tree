@@ -89,6 +89,17 @@ test("holdout: two native subsets with overlapping path shapes observe only the 
  })).pipe(Effect.provide(Router.memory({routes:host,url:"/groups/east/notes/7"})),Effect.timeout("3 seconds")))
 })
 
+test("nested rest routes retain their owner, honor literal siblings and use canonical suffixes",()=>coldConsumer(({file,compile,dir})=>{
+ const path=file("splat",readFileSync(join(root,"test","splat-case.mts"),"utf8"))
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(result.stdout.trim().split("\n").map(line=>JSON.parse(line)),[
+  {nested:false,root:"/project/7/files",canonical:"/project/7/files/%C3%89t%C3%A9/%E6%97%A5",reads:["","Été/日","a/b","a/b"],indexReads:["7"],owners:["7"],encodedSlash:"a/",terminalReprint:"/project/7/files/a",wrongSiblingTag:"Index",malformed:"None"},
+  {nested:true,root:"/archive/west/docs",canonical:"/archive/west/docs/%E6%96%87%E6%9B%B8/%C3%89t%C3%A9",reads:["","文書/Été","a/b","a/b"],indexReads:["west"],owners:["west"],encodedSlash:"a/",terminalReprint:"/archive/west/docs/a",wrongSiblingTag:"Index",malformed:"None"}
+ ])
+}))
+
 function anchors(html){
  return [...html.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map(([,attrs,label])=>({label,
   href:attrs.match(/\bhref="([^"]*)"/)?.[1],current:attrs.match(/\baria-current="([^"]*)"/)?.[1]??null}))

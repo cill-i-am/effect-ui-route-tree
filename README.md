@@ -138,6 +138,8 @@ For a nested rest route such as `Route.make("/project/:id/files/*", {params: {id
 
 Use a real anchor with `routes.print(target)` as its `href`. Effect UI's browser router handles ordinary link navigation; the anchor still has a destination for copy-link and open-in-new-tab actions. Mark an exact declared route with `aria-current="page"`. In a separate, labeled section navigation, use `aria-current="location"` on the containing section when a nested detail is current. Compare decoded section keys, not just the route tag or a pathname prefix.
 
+If the link can belong to different feature subsets, keep the chosen codec and its target together. Narrow a tagged pair before calling `pair.codec.print(pair.target)`, or use the common host union's printer. A generic `(codec: U, target: U["Type"])` helper is insufficient when `U` is a union of possible codecs: the target might belong to a sibling that the selected codec cannot print. The narrow branch also preserves required child search and optional parent context without a cast.
+
 Save this example as `links.mts` and run `node links.mts`. It renders three navigation states to HTML using public APIs, without starting a browser:
 
 ```ts

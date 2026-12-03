@@ -100,6 +100,47 @@ test("nested rest routes retain their owner, honor literal siblings and use cano
  ])
 }))
 
+test("a discriminated codec-target pair prevents dynamic sibling printing mistakes",()=>coldConsumer(({file,compile,dir})=>{
+ const code=String.raw`
+import {Route,Router} from "@effect/ui"
+import {Schema} from "effect"
+const context=Schema.optionalKey(Schema.Literals(["team","personal"]))
+const host=Route.union({Report:Route.make("/project/:id/report",{params:{id:Schema.Int},search:{context,edition:Schema.Int}}),Audit:Route.make("/project/:id/audit",{params:{id:Schema.Int},search:{context,edition:Schema.Int}})})
+const report=host.subset(["Report"]),audit=host.subset(["Audit"])
+const target=report.Report({params:{id:7},search:{context:"team",edition:2}}),auditTarget=audit.Audit({params:{id:7},search:{edition:2}})
+type Pair={kind:"report";codec:typeof report;target:typeof report.Type}|{kind:"audit";codec:typeof audit;target:typeof audit.Type}
+const print=(pair:Pair)=>pair.kind==="report"?pair.codec.print(pair.target):pair.codec.print(pair.target)
+const choose=(isAudit:boolean):Pair=>isAudit?{kind:"audit",codec:audit,target:auditTarget}:{kind:"report",codec:report,target}
+const naive=<U extends Router.Routes>(codec:U,target:U["Type"])=>codec.print(target)
+const codec=(isAudit:boolean)=>isAudit?audit:report
+let rejected=false
+try{naive(codec(true),target)}catch{rejected=true}
+const library=Route.union({Entry:Route.make("/shelf/:name/entry",{params:{name:Schema.String},search:{lang:Schema.Literals(["ga","en"])}}),Summary:Route.make("/shelf/:name/summary",{params:{name:Schema.String}})})
+const entry=library.subset(["Entry"]),summary=library.subset(["Summary"])
+const book=entry.Entry({params:{name:"Été"},search:{lang:"ga"}}),overview=summary.Summary({params:{name:"Été"}})
+type LibraryPair={kind:"entry";codec:typeof entry;target:typeof entry.Type}|{kind:"summary";codec:typeof summary;target:typeof summary.Type}
+const libraryPrint=(p:LibraryPair)=>p.kind==="entry"?p.codec.print(p.target):p.codec.print(p.target)
+const libraryChoose=(isSummary:boolean):LibraryPair=>isSummary?{kind:"summary",codec:summary,target:overview}:{kind:"entry",codec:entry,target:book}
+const libraryCodec=(isSummary:boolean)=>isSummary?summary:entry
+let holdoutRejected=false
+try{naive(libraryCodec(true),book)}catch{holdoutRejected=true}
+function bad(){
+ // @ts-expect-error a report target cannot be paired with the audit codec
+ print({kind:"audit",codec:audit,target})
+ // @ts-expect-error required edition cannot be omitted
+ report.Report({params:{id:7},search:{context:"team"}})
+ // @ts-expect-error a shelf entry is not a summary
+ libraryPrint({kind:"summary",codec:summary,target:book})
+}
+void bad
+console.log(JSON.stringify({rejected,report:print(choose(false)),audit:print(choose(true)),holdoutRejected,entry:libraryPrint(libraryChoose(false)),summary:libraryPrint(libraryChoose(true))}))
+`
+ const path=file("paired-codecs",code);assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{rejected:true,report:"/project/7/report?context=team&edition=2",audit:"/project/7/audit?edition=2",holdoutRejected:true,entry:"/shelf/%C3%89t%C3%A9/entry?lang=ga",summary:"/shelf/%C3%89t%C3%A9/summary"})
+}))
+
 function anchors(html){
  return [...html.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map(([,attrs,label])=>({label,
   href:attrs.match(/\bhref="([^"]*)"/)?.[1],current:attrs.match(/\baria-current="([^"]*)"/)?.[1]??null}))

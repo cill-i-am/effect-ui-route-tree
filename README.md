@@ -149,6 +149,77 @@ console.log(JSON.stringify(result))
 
 The resulting `parentReads` is `1`, `activityReads` is `2`, `receipt` is `Ready` and `stale` is `Rejected`. In a UI, render the failure and offer a deliberate retry for a recoverable issue. Use the latest ticket if another failure is published. A `Ready` receipt confirms the route attempt, not a DOM paint. `Abandoned` and `Rejected` are not new loader failures; `TimedOut` means the caller stopped waiting, not that the live view's loader was cancelled. Keep the observer scoped to the view, and let the next live snapshot determine what to render.
 
+## Resume a blocked navigation
+
+For an editor with unsaved changes, hold Effect UI's `router.block(key)` in the scope that owns the dirty state. A blocked navigation leaves the current route and its loaders in place. Keep the proposed typed destination, native visit sequence, and edit revision in transient view state. If the user confirms a discard or finishes saving, check that they still refer to the current editor before releasing its block and reissuing the navigation.
+
+Save this example as `resume.mts` and run `node resume.mts` using Node 26. The memory router lets you observe the blocked and resumed navigation without a browser:
+
+```ts
+import { Route, Router } from "@effect/ui"
+import { Deferred, Effect, Exit, Scope, Stream } from "effect"
+import { atRoute, define } from "effect-ui-route-tree"
+import { shareRefreshableSection } from "effect-ui-route-tree/effect-ui"
+
+const routes = Route.union({ Edit: Route.make("/edit"), Review: Route.make("/review") })
+const tree = define<typeof routes.Type>()
+let editorReads = 0, editorReleases = 0, reviewReads = 0
+const editor = tree.root("editor", () => "editor", () => Effect.acquireRelease(
+  Effect.sync(() => ++editorReads), () => Effect.sync(() => ++editorReleases)
+))
+const review = tree.root("review", () => "review", () => Effect.sync(() => ++reviewReads))
+const select = routes.match({
+  Edit: page => atRoute(page, editor), Review: page => atRoute(page, review)
+})
+
+const program = Effect.gen(function* () {
+  const router = yield* Router.Router
+  const section = yield* shareRefreshableSection(routes, select)
+  const started = yield* Deferred.make<void>()
+  yield* section.changes.pipe(
+    Stream.runForEach(event => event._tag === "Matched" && event.snapshot.boundary._tag === "Ready"
+      ? Deferred.succeed(started, undefined) : Effect.void),
+    Effect.forkScoped({ startImmediately: true })
+  )
+  yield* Deferred.await(started)
+  const dirtyScope = yield* Scope.fork(yield* Effect.scope)
+  yield* Scope.provide(router.block("editor-draft"), dirtyScope)
+  let editRevision = 1
+  const proposal = { from: router.location().seq, revision: editRevision, to: routes.Review() }
+  const destination = routes.print(proposal.to)
+  const blocked = yield* router.navigate(destination)
+  const unchanged = router.location().seq === proposal.from
+  const whileBlocked = { editorReads, editorReleases, reviewReads }
+  if (blocked !== "blocked" || !unchanged) throw new Error("Expected a blocked navigation")
+
+  // The user explicitly confirms discard. In a UI, read the current edit revision here.
+  if (router.location().seq !== proposal.from || editRevision !== proposal.revision) {
+    return { status: "Stale", editorReads, editorReleases, reviewReads }
+  }
+  yield* Scope.close(dirtyScope, Exit.void)
+  const resumed = yield* router.navigate(destination)
+  const visit = router.location().seq
+  if (resumed === "blocked") throw new Error("Another owner still blocks navigation")
+  if (visit === proposal.from) throw new Error("No new visit committed")
+  const receipt = yield* section.awaitVisit(visit, { timeout: "1 second" })
+  return { blocked, unchanged, whileBlocked, resumed, newVisit: visit !== proposal.from,
+    receipt, editorReads, editorReleases, reviewReads }
+})
+
+const result = await Effect.runPromise(program.pipe(
+  Effect.scoped,
+  Effect.provide(Router.memory({ routes, url: "/edit" })),
+  Effect.timeout("3 seconds")
+))
+console.log(JSON.stringify(result))
+```
+
+While blocked, `editorReads` is `1`, `editorReleases` and `reviewReads` are `0`. After the confirmed navigation, the editor releases once, the review loads once, and the new visit receives `Ready`.
+
+In an application, a stale confirmation should close the prompt without discarding the newer edit. Release only your editor's block. If the reissued navigation returns `blocked`, another owner can still be active; there is no force option. Check that the navigation committed a different sequence before calling `awaitVisit`. A `Ready` receipt for the unchanged editor would not mean the review opened. `awaitVisit` does not start navigation, and its deadline does not cancel the destination's loader.
+
+Effect UI also offers the `Router.blocked(key)` subscription for component models. These blocks are not a save operation or a guarantee against browser document closure. Test browser history and unload behavior separately from this memory-router example.
+
 See **AGENTS.md** for the public entry points and browser-check command. The example and its verification source are in `examples/project-desk/` in the source distribution.
 
 For version PRs and reviewed npm releases, see [Maintaining the package](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/MAINTAINING.md).

@@ -215,9 +215,9 @@ type Live<L,R> = {readonly node:Erased<L,R>;readonly frame:Frame;readonly scope:
 const inBranch=<A,E,R>(task:Effect.Effect<A,E,R>,services:Context.Context<never>|undefined):Effect.Effect<A,E,R>=>
   services?Effect.provideContext(task,services):task
 
-// Even independent critical reads can borrow services from an admitted parent.
-// Retirement of that parent must join the pending read (or group) and its cleanup.
-const awaitBorrowedLoad=<A,E,R>(work:Effect.Effect<Exit.Exit<A,E>,never,R>,scope:Scope.Scope|undefined):Effect.Effect<Exit.Exit<A,E>,never,R>=>
+// Guards and loaders (including independent critical reads) can borrow an
+// admitted parent's resources. Retirement must join their pending cleanup.
+const awaitBorrowedWork=<A,E,R>(work:Effect.Effect<Exit.Exit<A,E>,never,R>,scope:Scope.Scope|undefined):Effect.Effect<Exit.Exit<A,E>,never,R>=>
  scope===undefined?work:Effect.acquireUseRelease(
   Effect.forkIn(work,scope,{startImmediately:true,uninterruptible:false}),
   fiber=>Fiber.await(fiber).pipe(Effect.map(exit=>Exit.isSuccess(exit)?exit.value:Exit.failCause(exit.cause))),
@@ -469,7 +469,8 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
     const prefix=active[i-1],parent=prefix?.frame.value,services=prefix?.services
     if(check){
      const checkEffect=inBranch(scopedGuard(Effect.suspend(()=>check(location,parent))),services)
-     const verdict=yield* Effect.exit(options.trace?traced("route.guard",{"route.depth":i},checkEffect):checkEffect)
+     const verdict=yield* awaitBorrowedWork(
+      Effect.exit(options.trace?traced("route.guard",{"route.depth":i},checkEffect):checkEffect),prefix?.scope)
      if(Exit.isFailure(verdict)){
       if(mine===epoch){
        yield* retireFrom(i)
@@ -507,7 +508,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
        lease.committed=true
       }
      })))
-     const outcome=yield* awaitBorrowedLoad(groupWork,prefix?.scope)
+     const outcome=yield* awaitBorrowedWork(groupWork,prefix?.scope)
      if(Exit.isFailure(outcome)){
       const failed=Cause.findErrorOption(outcome.cause)
       if(Option.isSome(failed))yield* fail(failed.value.cause,failed.value.id)
@@ -532,7 +533,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
      }else yield* closeRetiredScope(scope,outcome)
      return outcome
     }))
-    const result=yield* awaitBorrowedLoad(loadFrame,prefix?.scope)
+    const result=yield* awaitBorrowedWork(loadFrame,prefix?.scope)
     if(Exit.isFailure(result)){yield* fail(result.cause,node.id);return}
     if(mine!==epoch)return
    }

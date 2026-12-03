@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "rootDir": ".", "noEmit": true, "declaration": false },
-  "include": ["public-contract.mts", "search-request-case.mts", "save-search-case.mts"]
+  "include": ["public-contract.mts", "search-request-case.mts", "save-search-case.mts", "preload-failure-case.mts"]
 }

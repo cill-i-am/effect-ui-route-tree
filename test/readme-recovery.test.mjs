@@ -7,7 +7,7 @@ import {dirname,join,resolve} from "node:path"
 import {fileURLToPath} from "node:url"
 import {Route,Router} from "@effect/ui"
 import {Context,Effect,Exit,Layer,Option,Queue,Schema,Scope,Stream} from "effect"
-import {data,define,matchFrame,unavailable} from "effect-ui-route-tree"
+import {atRoute,data,define,matchFrame,notFound,unavailable} from "effect-ui-route-tree"
 import {shareRefreshableSection} from "effect-ui-route-tree/effect-ui"
 import {withRouteResult} from "effect-ui-route-tree/server"
 
@@ -258,6 +258,34 @@ test("holdout: retrying a failed ancestor admits its descendant only after recov
  assert.equal((yield* Queue.take(out))._tag,"Ready")
  assert.deepEqual([parentReads,childReads],[2,1])
  })).pipe(Effect.provide(Router.memory({routes,url:"/detail"})),Effect.timeout("2 seconds")))
+})
+
+test("the missing nested record recipe keeps its shell and routes unmatched or invalid URLs to the host",()=>coldConsumer(({file,compile,dir})=>{
+ const path=file("missing",snippet("Show a missing nested record"))
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{missing:{view:"MissingReport",parent:"Project 41",retry:false,back:"/projects/41"},unmatched:{view:"NotFound"},malformed:{view:"NotFound"}})
+}))
+
+test("holdout: a missing archive entry retains its shelf but leaves the section on a native catch-all",()=>{
+ const host=Route.union({Shelf:Route.make("/shelf/:shelf",{params:{shelf:Schema.String}}),Entry:Route.make("/shelf/:shelf/entry/:entry",{params:{shelf:Schema.String,entry:Schema.String},search:{lang:Schema.Literals(["ga","en"])}}),NotFound:Route.make("/*")})
+ const feature=host.subset(["Shelf","Entry"]),reads=[]
+ const shelf=define().fromDeps(undefined,"shelf",{deps:r=>r.params.shelf,load:s=>Effect.succeed(s)})
+ const entry=define().fromDeps(shelf,"entry",{deps:r=>r.params.entry,load:k=>Effect.suspend(()=>{reads.push(k);return k==="present"?Effect.succeed(k):Effect.fail(notFound("Missing entry"))})})
+ return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+  const router=yield* Router.Router,events=yield* Queue.unbounded(),section=yield* shareRefreshableSection(feature,feature.match({Shelf:r=>atRoute(r,shelf),Entry:r=>atRoute(r,entry)}))
+  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Outside"||e.snapshot.boundary._tag!=="Pending"),Stream.runForEach(e=>Queue.offer(events,e)),Effect.forkScoped({startImmediately:true}))
+  const missing=yield* Queue.take(events)
+  assert.equal(missing._tag,"Matched");assert.equal(missing.snapshot.boundary._tag,"Failed");assert.equal(missing.snapshot.boundary.segment,"entry");assert.equal(missing.snapshot.boundary.issue._tag,"NotFound")
+  assert.equal(data(missing.snapshot,shelf),"west");assert.equal(data(missing.snapshot,entry),undefined)
+  yield* router.navigate("/shelf/west/entry/present?lang=fr")
+  const malformed=yield* Queue.take(events);assert.equal(malformed._tag,"Outside");assert.equal(malformed.location.route._tag,"NotFound")
+  assert.deepEqual(reads,["absent"])
+  yield* router.navigate("/shelf/west/entry/present?lang=ga")
+  const ready=yield* Queue.take(events);assert.equal(ready._tag,"Matched");assert.equal(data(ready.snapshot,entry),"present")
+  assert.deepEqual(reads,["absent","present"])
+ })).pipe(Effect.provide(Router.memory({routes:host,url:"/shelf/west/entry/absent?lang=en"})),Effect.timeout("3 seconds")))
 })
 
 test("the documented blocked navigation recipe resumes only after confirmation, without a force option",()=>coldConsumer(({file,compile,dir})=>{

@@ -430,6 +430,65 @@ Map only your known temporary read error to `RetryableRead.make({ _tag: "Unavail
 
 If a guard and loader share a segment, their failures name the same owner. Put them in separate segments when the UI must distinguish their recovery policies. Keep authorization checks on the live route and server; a Retry ticket is not authorization.
 
+## Show a missing nested record
+
+Use the native host's catch-all for an unmatched URL and `notFound` for a missing record on a matched route. Render the admitted parent from the same snapshot when a child fails. Show a link back to the parent instead of offering Retry for a known missing record. The failure boundary still contains a retry ticket; the application chooses which failures to make retryable.
+
+Save this example as `missing.mts` and run `node missing.mts` to see the three outcomes using memory history.
+
+```ts
+import { Route, Router } from "@effect/ui"
+import { Effect, Queue, Schema, Stream } from "effect"
+import { atRoute, data, define, notFound } from "effect-ui-route-tree"
+import { shareRefreshableSection, type SectionOutcome } from "effect-ui-route-tree/effect-ui"
+
+const host = Route.union({
+  Project: Route.make("/projects/:id", { params: { id: Schema.Int } }),
+  Report: Route.make("/projects/:id/report", {
+    params: { id: Schema.Int }, search: { edition: Schema.Int }
+  }),
+  NotFound: Route.make("/*")
+})
+const feature = host.subset(["Project", "Report"])
+const project = define<typeof feature.Type>().fromDeps(undefined, "project", {
+  deps: route => route.params.id, load: id => Effect.succeed(`Project ${id}`)
+})
+const report = define<typeof feature.cases.Report.Type>().fromDeps(project, "report", {
+  deps: route => route.search.edition,
+  load: (edition, parent) => edition === 1
+    ? Effect.succeed(`${parent}, report ${edition}`)
+    : Effect.fail(notFound("Report not found"))
+})
+const select = feature.match({ Project: route => atRoute(route, project), Report: route => atRoute(route, report) })
+
+const view = (event: SectionOutcome<typeof feature.Type>) => {
+  if (event._tag === "Outside") return { view: event.location.route._tag }
+  const { snapshot } = event
+  if (snapshot.boundary._tag === "Failed" && snapshot.boundary.segment === report.id &&
+      snapshot.boundary.issue._tag === "NotFound") return {
+    view: "MissingReport", parent: data(snapshot, project), retry: false,
+    back: host.print(host.Project({ params: snapshot.location.params }))
+  }
+  return { view: snapshot.boundary._tag }
+}
+const result = await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+  const router = yield* Router.Router
+  const section = yield* shareRefreshableSection(feature, select)
+  const events = yield* Queue.unbounded<SectionOutcome<typeof feature.Type>>()
+  yield* section.changes.pipe(Stream.filter(event => event._tag === "Outside" || event.snapshot.boundary._tag !== "Pending"),
+    Stream.runForEach(event => Queue.offer(events, event)), Effect.forkScoped({ startImmediately: true }))
+  const missing = view(yield* Queue.take(events))
+  yield* router.navigate("/not-a-route")
+  const unmatched = view(yield* Queue.take(events))
+  yield* router.navigate("/projects/41/report?edition=invalid")
+  const malformed = view(yield* Queue.take(events))
+  return { missing, unmatched, malformed }
+})).pipe(Effect.provide(Router.memory({ routes: host, url: "/projects/41/report?edition=2" })), Effect.timeout("3 seconds")))
+console.log(JSON.stringify(result))
+```
+
+The missing report keeps `Project 41` and links back to `/projects/41`. Both `/not-a-route` and the malformed required `edition` reach the host's `NotFound` case on the pinned Effect UI version. Native resolution doesn't retain a separate malformed-required-search reason in that case. Render the catch-all at the host; the feature's `Outside` outcome carries no old project data.
+
 ## Resume a blocked navigation
 
 For an editor with unsaved changes, hold Effect UI's `router.block(key)` in the scope that owns the dirty state. A blocked navigation leaves the current route and its loaders in place. Keep the proposed typed destination, native visit sequence, and edit revision in transient view state. If the user confirms a discard or finishes saving, check that they still refer to the current editor before releasing its block and reissuing the navigation.

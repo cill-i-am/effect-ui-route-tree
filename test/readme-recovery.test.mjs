@@ -288,6 +288,36 @@ test("holdout: a missing archive entry retains its shelf but leaves the section 
  })).pipe(Effect.provide(Router.memory({routes:host,url:"/shelf/west/entry/absent?lang=en"})),Effect.timeout("3 seconds")))
 })
 
+test("the search correction recipe narrows before I/O and keys by record and edition",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Offer a search correction view"),path=file("search-correction",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{views:[{_tag:"Report",title:"Report 7, edition 2"},{_tag:"Report",title:"Report 8, edition 2"},{_tag:"InvalidSearch"},{_tag:"InvalidSearch"},"NotFound","NotFound"],reads:["Report 7, edition 2","Report 8, edition 2"]})
+ const misuse=code.replace("readReport(id, edition)","readReport(id, String(edition))")
+ assert.notEqual(misuse,code)
+ for(const exact of [true,false]){
+  const rejected=compile(file(`wrong-edition-${exact}`,misuse),exact)
+  assert.notEqual(rejected.status,0);assert.match(rejected.stdout+rejected.stderr,/TS2345/)
+ }
+}))
+
+test("holdout: an optional enum keeps the native archive route and never reads an invalid language",()=>{
+ const host=Route.union({Entry:Route.make("/archive/:shelf",{params:{shelf:Schema.String},search:{language:Schema.optionalKey(Schema.Literals(["ga","en"]))}}),NotFound:Route.make("/*")})
+ const feature=host.subset(["Entry"]),reads=[]
+ const entry=define().fromDeps(undefined,"entry",{deps:r=>({shelf:r.params.shelf,language:r.search.language??null}),load:({shelf,language})=>language===null?Effect.succeed("InvalidSearch"):Effect.sync(()=>{reads.push(`${shelf}:${language}`);return `${shelf}:${language}`})})
+ return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+  const router=yield* Router.Router,events=yield* Queue.unbounded(),section=yield* shareRefreshableSection(feature,r=>atRoute(r,entry))
+  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Outside"||e.snapshot.boundary._tag==="Ready"),Stream.runForEach(e=>Queue.offer(events,e)),Effect.forkScoped({startImmediately:true}))
+  const next=()=>Queue.take(events).pipe(Effect.map(e=>e._tag==="Outside"?e.location.route._tag:data(e.snapshot,entry)))
+  assert.equal(yield* next(),"west:ga")
+  yield* router.navigate("/archive/west?language=fr");assert.equal(yield* next(),"InvalidSearch")
+  yield* router.navigate("/archive/west?language=en");assert.equal(yield* next(),"west:en")
+  yield* router.navigate("/archive/west?language=%ZZ");assert.equal(yield* next(),"NotFound")
+  assert.deepEqual(reads,["west:ga","west:en"])
+ })).pipe(Effect.provide(Router.memory({routes:host,url:"/archive/west?language=ga"})),Effect.timeout("3 seconds")))
+})
+
 test("the documented blocked navigation recipe resumes only after confirmation, without a force option",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Resume a blocked navigation")
  const path=file("resume",code)

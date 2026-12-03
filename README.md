@@ -614,6 +614,55 @@ While a save is pending, keep the captured proposal and edit revision separate f
 
 Effect UI also offers the `Router.blocked(key)` subscription for component models. These blocks are not a save operation or a guarantee against browser document closure. Test browser history and unload behavior separately from this memory-router example.
 
+## Change presentation search while an editor is dirty
+
+Native `patchSearch` can change search while a block is held. Expose a narrow application command for presentation fields only. If a search field identifies the edited record, leave it out of that command. Construct the actual patch from the allowed field, rather than passing an arbitrary object through to the router.
+
+Save this example as `editor-panel.mts` and run `node editor-panel.mts`.
+
+```ts
+import {Route, Router} from "@effect/ui"
+import {Effect, Queue, Schema, Stream} from "effect"
+import {atRoute, data, define} from "effect-ui-route-tree"
+import {shareRefreshableSection, type SectionOutcome} from "effect-ui-route-tree/effect-ui"
+
+const routes = Route.union({Edit: Route.make("/edit/:id", {
+  params: {id: Schema.Int}, search: {edition: Schema.Int, panel: Schema.Literals(["main", "notes"])}
+})})
+type Edit = typeof routes.Type
+type Presentation = Pick<Edit["search"], "panel">
+const changePanel = (router: Router.Router, held: Edit, patch: Presentation) =>
+  router.patchSearch(held, {panel: patch.panel}, {history: "push"})
+const reads: string[] = []
+const editor = define<Edit>().fromDeps(undefined, "editor", {
+  deps: route => ({id: route.params.id, edition: route.search.edition}),
+  load: ({id, edition}) => Effect.sync(() => {
+    const key = `${id}:${edition}`
+    reads.push(key)
+    return key
+  })
+})
+const initial = routes.Edit({params: {id: 7}, search: {edition: 1, panel: "main"}})
+const result = await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+  const router = yield* Router.Router
+  const section = yield* shareRefreshableSection(routes, route => atRoute(route, editor))
+  const events = yield* Queue.unbounded<SectionOutcome<Edit>>()
+  yield* section.changes.pipe(Stream.filter(e => e._tag === "Matched" && e.snapshot.boundary._tag === "Ready"),
+    Stream.runForEach(e => Queue.offer(events, e)), Effect.forkScoped({startImmediately: true}))
+  yield* Queue.take(events)
+  yield* router.block("editor-draft")
+  const changed = yield* changePanel(router, initial, {panel: "notes"})
+  const next = yield* Queue.take(events)
+  if (next._tag !== "Matched") throw new Error("Expected editor")
+  const other = yield* router.push(routes.Edit({params: {id: 8}, search: {edition: 1, panel: "notes"}}))
+  return {changed, other, panel: next.snapshot.location.search.panel,
+    edition: next.snapshot.location.search.edition, record: data(next.snapshot, editor), reads}
+})).pipe(Effect.provide(Router.memory({routes, url: routes.print(initial)})), Effect.timeout("3 seconds")))
+console.log(JSON.stringify(result))
+```
+
+The panel changes to `notes` without another record read. A full navigation to record 8 is blocked. The narrow command rejects an `edition` field in a patch literal and forwards only `panel` even if a wider object is supplied. This is an application command policy; it does not change native history traversal. Back or Forward within the same pathname can still change record-identifying search, so retire the old editor scope and validate outstanding confirmations as described above.
+
 ## Reuse settled public reads across search history
 
 If Back crosses a `fromDeps` data key, the router normally acquires that child again. For a public, idempotent read whose data may be reused within a finite freshness window, acquire `makePublicRead` from `effect-ui-route-tree/intent` in the retained parent segment's scope:

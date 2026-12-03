@@ -73,6 +73,63 @@ flowchart LR
 
 The complete example connects the segments to the browser with `atRoute` and `shareRefreshableSection`. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
+## Embed independent feature sections
+
+For independently mounted features, declare each native route once in the host union, then pass each feature a `host.subset(...)` of its routes. This preserves the host's route precedence, decoded values, and base path. A separately constructed union can intentionally interpret the same URL differently; do not use one to represent ownership of the host's routes.
+
+Each section can have its own tree, view scope, and local segment IDs. The following two sections both use `detail` as their segment ID, but the host route tags are distinct. Save the example as `sections.mts` and run `node sections.mts`:
+
+```ts
+import { Route, Router } from "@effect/ui"
+import { Effect, Exit, Option, Queue, Schema, Scope, Stream } from "effect"
+import { atRoute, data, define } from "effect-ui-route-tree"
+import { shareSection, type SectionOutcome } from "effect-ui-route-tree/effect-ui"
+
+const host = Route.union({
+  Team: Route.make("/teams/:team/detail/:id", { params: { team: Schema.String, id: Schema.Int } }),
+  Personal: Route.make("/me/detail/:id", { params: { id: Schema.Int } })
+})
+const teamRoutes = host.subset(["Team"]), personalRoutes = host.subset(["Personal"])
+const teamDetail = define<typeof teamRoutes.Type>().fromDeps(undefined, "detail", {
+  deps: route => [route.params.team, route.params.id] as const,
+  load: ([, id]) => Effect.succeed(`Team ${id}`)
+})
+const personalDetail = define<typeof personalRoutes.Type>().fromDeps(undefined, "detail", {
+  deps: route => route.params.id, load: id => Effect.succeed(`Personal ${id}`)
+})
+const teamRow = (event: SectionOutcome<typeof teamRoutes.Type>) => event._tag === "Outside"
+  ? { tag: "Outside", host: event.location.route._tag }
+  : { tag: "Matched", own: data(event.snapshot, teamDetail), other: data(event.snapshot, personalDetail) ?? null }
+const personalRow = (event: SectionOutcome<typeof personalRoutes.Type>) => event._tag === "Outside"
+  ? { tag: "Outside", host: event.location.route._tag }
+  : { tag: "Matched", own: data(event.snapshot, personalDetail), other: data(event.snapshot, teamDetail) ?? null }
+
+const program = Effect.gen(function* () {
+  const router = yield* Router.Router, owner = yield* Effect.scope
+  const teamScope = yield* Scope.fork(owner), personalScope = yield* Scope.fork(owner)
+  const team = yield* shareSection(teamRoutes, route => atRoute(route, teamDetail)).pipe(Scope.provide(teamScope))
+  const personal = yield* shareSection(personalRoutes, route => atRoute(route, personalDetail)).pipe(Scope.provide(personalScope))
+  const a = yield* Queue.unbounded<SectionOutcome<typeof teamRoutes.Type>>()
+  const b = yield* Queue.unbounded<SectionOutcome<typeof personalRoutes.Type>>()
+  yield* team.changes.pipe(Stream.filter(e => e._tag === "Outside" || e.snapshot.boundary._tag === "Ready"),
+    Stream.runForEach(e => Queue.offer(a, e)), Effect.forkScoped({ startImmediately: true }), Scope.provide(teamScope))
+  yield* personal.changes.pipe(Stream.filter(e => e._tag === "Outside" || e.snapshot.boundary._tag === "Ready"),
+    Stream.runForEach(e => Queue.offer(b, e)), Effect.forkScoped({ startImmediately: true }), Scope.provide(personalScope))
+  const first = [teamRow(yield* Queue.take(a)), personalRow(yield* Queue.take(b))]
+  yield* router.push(host.Personal({ params: { id: 7 } }))
+  const second = [teamRow(yield* Queue.take(a)), personalRow(yield* Queue.take(b))]
+  yield* Scope.close(teamScope, Exit.void)
+  yield* router.push(host.Personal({ params: { id: 8 } }))
+  const third = personalRow(yield* Queue.take(b))
+  return { first, second, third, teamInactive: Option.isNone(yield* team.current) }
+})
+const result = await Effect.runPromise(program.pipe(Effect.scoped,
+  Effect.provide(Router.memory({ routes: host, url: "/teams/alpha/detail/7" })), Effect.timeout("3 seconds")))
+console.log(JSON.stringify(result))
+```
+
+On the team route, the personal section is `Outside`. On the personal route, the team section is `Outside`. A frame from one section is not a frame from the other, even though their local IDs match. Closing the team scope leaves the personal section active. If you combine both definitions into a single observer instead, assign distinct segment IDs within that tree. Use the `atRoute` witness with the feature's own decoded route type; pairing a sibling's segment fails type checking.
+
 ## Mark current navigation links
 
 Use a real anchor with `routes.print(target)` as its `href`. Effect UI's browser router handles ordinary link navigation; the anchor still has a destination for copy-link and open-in-new-tab actions. Mark an exact declared route with `aria-current="page"`. In a separate, labeled section navigation, use `aria-current="location"` on the containing section when a nested detail is current. Compare decoded section keys, not just the route tag or a pathname prefix.

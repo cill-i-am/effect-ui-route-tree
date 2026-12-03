@@ -489,6 +489,58 @@ console.log(JSON.stringify(result))
 
 The missing report keeps `Project 41` and links back to `/projects/41`. Both `/not-a-route` and the malformed required `edition` reach the host's `NotFound` case on the pinned Effect UI version. Native resolution doesn't retain a separate malformed-required-search reason in that case. Render the catch-all at the host; the feature's `Outside` outcome carries no old project data.
 
+## Offer a search correction view
+
+If the product should keep a known path open when a search field is missing or fails to decode, declare that field with `Schema.optionalKey`. Truly required fields still fall through to the native catch-all. The optional field is a product choice: narrow it before calling the record loader, and include all decoded inputs in the segment identity.
+
+Save this example as `search-correction.mts` and run `node search-correction.mts`.
+
+```ts
+import {Route, Router} from "@effect/ui"
+import {Effect, Queue, Schema, Stream} from "effect"
+import {atRoute, data, define} from "effect-ui-route-tree"
+import {shareRefreshableSection, type SectionOutcome} from "effect-ui-route-tree/effect-ui"
+
+const host = Route.union({
+  Report: Route.make("/report/:id", {
+    params: {id: Schema.Int}, search: {edition: Schema.optionalKey(Schema.Int)}
+  }),
+  NotFound: Route.make("/*")
+})
+const feature = host.subset(["Report"])
+type View = {readonly _tag: "InvalidSearch"} | {readonly _tag: "Report"; readonly title: string}
+const reads: string[] = []
+const readReport = (id: number, edition: number): Effect.Effect<View> => Effect.sync(() => {
+  const title = `Report ${id}, edition ${edition}`
+  reads.push(title)
+  return {_tag: "Report", title}
+})
+const report = define<typeof feature.Type>().fromDeps(undefined, "report", {
+  deps: route => ({id: route.params.id, edition: route.search.edition ?? null}),
+  load: ({id, edition}): Effect.Effect<View> => edition === null
+    ? Effect.succeed({_tag: "InvalidSearch"}) : readReport(id, edition)
+})
+const view = (event: SectionOutcome<typeof feature.Type>) => event._tag === "Outside"
+  ? event.location.route._tag : data(event.snapshot, report)
+
+const views = await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+  const router = yield* Router.Router
+  const section = yield* shareRefreshableSection(feature, route => atRoute(route, report))
+  const events = yield* Queue.unbounded<SectionOutcome<typeof feature.Type>>()
+  yield* section.changes.pipe(Stream.filter(e => e._tag === "Outside" || e.snapshot.boundary._tag === "Ready"),
+    Stream.runForEach(e => Queue.offer(events, e)), Effect.forkScoped({startImmediately: true}))
+  const result = [view(yield* Queue.take(events))]
+  for (const url of ["/report/8?edition=2", "/report/8", "/report/7?edition=wrong", "/report/7?edition=%ZZ", "/foreign"]) {
+    yield* router.navigate(url)
+    result.push(view(yield* Queue.take(events)))
+  }
+  return result
+})).pipe(Effect.provide(Router.memory({routes: host, url: "/report/7?edition=2"})), Effect.timeout("3 seconds")))
+console.log(JSON.stringify({views, reads}))
+```
+
+The two valid destinations read distinct records. Missing or invalid decoded editions show `InvalidSearch` without record I/O. Invalid URL encoding such as `%ZZ` still goes to `NotFound`, as does an unmatched path. The native `Route.resolve` result exposes dropped fields in `invalid`, but live `Router.Location` does not. This view intentionally treats absent and dropped editions alike.
+
 ## Resume a blocked navigation
 
 For an editor with unsaved changes, hold Effect UI's `router.block(key)` in the scope that owns the dirty state. A blocked navigation leaves the current route and its loaders in place. Keep the proposed typed destination, native visit sequence, and edit revision in transient view state. If the user confirms a discard or finishes saving, check that they still refer to the current editor before releasing its block and reissuing the navigation.

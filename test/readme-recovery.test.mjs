@@ -43,6 +43,27 @@ function assertCompiles(compile,path){
  }
 }
 
+test("nested dependent Layers close their service requirements after admission",()=>coldConsumer(({file,compile,dir})=>{
+ const code=readFileSync(join(root,"test/dependent-layer-case.mts"),"utf8")
+ const path=file("dependent-layer",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8"})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{values:[["7/7:2",null],[null,"8:ga"]],events:["catalog+7","detail+2","detail-2","catalog-7","catalog+8","catalog-8"]})
+ const wrong=file("dependent-layer-negative",code.replaceAll(/^\/\/ @ts-expect-error.*$/gm,""))
+ for(const exact of [true,false]){
+  const error=compile(wrong,exact)
+  assert.notEqual(error.status,0)
+  const diagnostics=error.stdout+error.stderr
+  assert.match(diagnostics,/Type 'External' is not assignable to type 'never'/)
+  assert.match(diagnostics,/Type '"Team"' is not assignable to type '"Archive"'/)
+  assert.match(diagnostics,/Type 'Detail' is not assignable to type 'never'/)
+ }
+ const example=readme.split("extend the project-source declaration above with an edition-specific provider:")[1]?.match(/\n```ts\n([\s\S]*?)\n```/)?.[1]
+ assert.ok(example)
+ assertCompiles(compile,file("edition-provider",snippet("Provide a route-owned service")+"\n"+example))
+}))
+
 test("the documented independent features keep the same local segment label and exact frame ownership",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Embed independent feature sections")
  const path=file("features",code)

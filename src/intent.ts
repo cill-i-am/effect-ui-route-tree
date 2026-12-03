@@ -54,9 +54,12 @@ export const makePublicRead = <Key, A, E, R>(
   // The cache's finalizer can be waiting behind other owner cleanup. The
   // owner, not the cache's still-open index, determines whether admission
   // and delivery are live (including Effects prepared before shutdown).
-  const read = (key: Key) => Effect.suspend(()=>owner.state._tag==="Closed"?Effect.interrupt:
-    ScopedCache.get(cache,key).pipe(Effect.flatMap(value=>owner.state._tag==="Closed"?Effect.interrupt:Effect.succeed(value))))
-  return { read, warm: (key: Key) => read(key).pipe(Effect.ignore) }
+  const whileOwned=<B,F>(access:Effect.Effect<B,F>)=>Effect.suspend(()=>owner.state._tag==="Closed"?Effect.interrupt:
+    access.pipe(Effect.flatMap(value=>owner.state._tag==="Closed"?Effect.interrupt:Effect.succeed(value))))
+  const read=(key:Key)=>whileOwned(ScopedCache.get(cache,key))
+  // Only an already-settled retained success; never start or join a lookup.
+  const readCached=(key:Key)=>whileOwned(ScopedCache.getSuccess(cache,key))
+  return { read, readCached, warm: (key: Key) => read(key).pipe(Effect.ignore) }
 })
 
 /**

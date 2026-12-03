@@ -1,5 +1,16 @@
 # effect-ui-route-tree
 
+## 0.29.1
+
+### Patch Changes
+
+- End deferred render streams silently when their owning scope retires, and prevent settled data from replaying to a new observer after retirement. Explicit `current` and `await` reads still expose the underlying Effect outcome, including interruption; live success and typed failure remain observable.
+- Native route subsets now observe the route selected by the host. A literal sibling outside the subset stays `Outside` even when an included parameter route could also match its URL. Independently constructed codecs continue decoding the native URL using their own route definitions.
+- Suppress identical native location echoes while observing an outside route, avoiding unnecessary decoding and section notifications. Preserve distinct same-sequence fragment locations and normal admission when the section is entered again.
+- Share a pending public read across cache-entry eviction, so a returning foreground reader joins the existing lookup. Detach failed lookups before waking their callers, without allowing an abandoned lookup to invalidate a newer successful result or evict another key.
+- Allow an acknowledged refresh submitted after native navigation commits but before the new branch is selected to join that visit if the target definition is retained. Reject outgoing-only targets, abandon superseded receipts, and let the next native visit reserve its own bounded refresh slot without waiting for an obsolete caller.
+- Cancel suspended route redirects when native history advances or an accepted revalidation supersedes the current attempt. Hosts that delay a history replacement must keep that wait interruptible.
+
 ## 0.29.0
 
 ### Minor Changes

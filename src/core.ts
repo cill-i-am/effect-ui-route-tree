@@ -215,6 +215,14 @@ type Live<L,R> = {readonly node:Erased<L,R>;readonly frame:Frame;readonly scope:
 const inBranch=<A,E,R>(task:Effect.Effect<A,E,R>,services:Context.Context<never>|undefined):Effect.Effect<A,E,R>=>
   services?Effect.provideContext(task,services):task
 
+// Even independent critical reads can borrow services from an admitted parent.
+// Retirement of that parent must join the pending read (or group) and its cleanup.
+const awaitBorrowedLoad=<A,E,R>(work:Effect.Effect<Exit.Exit<A,E>,never,R>,scope:Scope.Scope|undefined):Effect.Effect<Exit.Exit<A,E>,never,R>=>
+ scope===undefined?work:Effect.acquireUseRelease(
+  Effect.forkIn(work,scope,{startImmediately:true,uninterruptible:false}),
+  fiber=>Fiber.await(fiber).pipe(Effect.map(exit=>Exit.isSuccess(exit)?exit.value:Exit.failCause(exit.cause))),
+  Fiber.interrupt)
+
 /** @internal Only for scopes the driver is explicitly retiring, never whole-app failure handling. */
 export const closeRetiredScope=<A,E>(scope:Scope.Closeable,exit:Exit.Exit<A,E>):Effect.Effect<void>=>
  Scope.close(scope,exit).pipe(Effect.catchCause(cause=>{
@@ -480,7 +488,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
     }
     if(end>i+1){
      const group=branch.slice(i,end),start=i
-     const outcome=yield* Effect.exit(Effect.scoped(Effect.gen(function*(){
+     const groupWork=Effect.exit(Effect.scoped(Effect.gen(function*(){
       // On error or interruption, provisional segment scopes die with this
       // transaction; only a fully successful critical group transfers ownership.
       const leases=yield* Effect.forEach(group,()=>Effect.acquireRelease(
@@ -499,6 +507,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
        lease.committed=true
       }
      })))
+     const outcome=yield* awaitBorrowedLoad(groupWork,prefix?.scope)
      if(Exit.isFailure(outcome)){
       const failed=Cause.findErrorOption(outcome.cause)
       if(Option.isSome(failed))yield* fail(failed.value.cause,failed.value.id)
@@ -523,14 +532,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
      }else yield* closeRetiredScope(scope,outcome)
      return outcome
     }))
-    // A pending dependent owns resources before it has a committed frame.
-    // Both visit cancellation and parent retirement must join its cleanup.
-    const result=yield* (prefix&&!node[independentRead]
-     ? Effect.acquireUseRelease(
-        Effect.forkIn(loadFrame,prefix.scope,{startImmediately:true,uninterruptible:false}),
-        fiber=>Fiber.await(fiber).pipe(Effect.map(exit=>Exit.isSuccess(exit)?exit.value:exit)),
-        Fiber.interrupt)
-     : loadFrame)
+    const result=yield* awaitBorrowedLoad(loadFrame,prefix?.scope)
     if(Exit.isFailure(result)){yield* fail(result.cause,node.id);return}
     if(mine!==epoch)return
    }

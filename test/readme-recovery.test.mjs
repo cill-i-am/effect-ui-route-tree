@@ -43,6 +43,86 @@ function assertCompiles(compile,path){
  }
 }
 
+function anchors(html){
+ return [...html.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map(([,attrs,label])=>({label,
+  href:attrs.match(/\bhref="([^"]*)"/)?.[1],current:attrs.match(/\baria-current="([^"]*)"/)?.[1]??null}))
+}
+test("the documented native anchors distinguish exact report from containing project section",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Mark current navigation links")
+ const path=file("links",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ const documents=JSON.parse(result.stdout)
+ const expected=(section,leaf)=>[
+  {label:"Project 41",href:"/projects/41",current:section===41?"location":null},
+  {label:"Project 42",href:"/projects/42",current:section===42?"location":null},
+  {label:"Edition 7",href:"/projects/41/report?edition=7",current:leaf===7?"page":null},
+  {label:"Edition 8",href:"/projects/41/report?edition=8",current:leaf===8?"page":null}]
+ assert.deepEqual(documents.map(anchors),[expected(41,7),expected(41,8),expected(42,0)])
+ for(const html of documents){
+  assert.match(html,/<nav\b[^>]*aria-label="Project sections"/)
+  assert.match(html,/<nav\b[^>]*aria-label="Report editions"/)
+  assert.equal((html.match(/<a\b/g)||[]).length,4)
+  assert.doesNotMatch(html,/<a\b[^>]*\b(?:onclick|role=|target=)/i)
+ }
+ const wrong=code.replace('routes.print(current) === routes.print(target)','current._tag === target._tag')
+ assert.notEqual(wrong,code)
+ const negative=spawnSync(process.execPath,[file("tag-only",wrong)],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(negative.status,0,negative.stdout+negative.stderr)
+ assert.equal(anchors(JSON.parse(negative.stdout)[0]).filter(a=>a.current==="page").length,2,"tag-only comparison must reveal two falsely current editions")
+}))
+
+test("holdout: base-prefixed archive links compare normalized search and the decoded shelf key",()=>coldConsumer(({file,compile,dir})=>{
+ const code=String.raw`
+import {Route} from "@effect/ui"
+import {Html,HtmlServer} from "@effect/ui/html"
+import {Effect,Option,Schema,SchemaGetter} from "effect"
+import {atRoute,define} from "effect-ui-route-tree"
+import {withRouteResult} from "effect-ui-route-tree/server"
+const language=Schema.Literals(["en","EN","ga","GA"]).pipe(Schema.decodeTo(Schema.Literals(["en","ga"]),{
+ decode:SchemaGetter.transform(v=>v==="en"||v==="EN"?"en":"ga"),encode:SchemaGetter.transform(v=>v)
+}))
+const params={shelf:Schema.String}
+const routes=Route.union({Shelf:Route.make("/shelves/:shelf",{params}),Events:Route.make("/shelves/:shelf/events",{params,search:{language}})})
+routes.setBase("/library/")
+type Location=typeof routes.Type
+const d=define<Location>(),owner=d.root("shelf",r=>r.params.shelf,()=>Effect.void)
+const child=define<typeof routes.cases.Events.Type>().fromDeps(owner,"events",{deps:r=>r.search.language,load:Effect.succeed})
+const select=routes.match({Shelf:r=>atRoute(r,owner),Events:r=>atRoute(r,child)})
+function bad(){
+ // @ts-expect-error a link is constructed from decoded search, not its raw alias
+ return routes.Events({params:{shelf:"Été"},search:{language:"GA"}})
+}
+void bad
+const Nav=Html.component({name:"ArchiveNav",props:Schema.Struct({current:routes}),model:Schema.Struct({}),message:Schema.Never}).make({init:()=>({}),update:$=>$.model,view:h=>{
+ const {current}=h.props
+ const link=(label:string,target:Location,section=false)=>{
+  const marker=routes.print(current)===routes.print(target)?"page":section&&current.params.shelf===target.params.shelf?"location":undefined
+  const a=h.a.attr("href",routes.print(target))
+  return (marker?a.attr("aria-current",marker):a).children(label)
+ }
+ return h.div(h.nav.attr("aria-label","Shelves").children(link("Summer",routes.Shelf({params:{shelf:"Été"}}),true),link("Winter",routes.Shelf({params:{shelf:"Winter"}}),true)),
+ h.nav.attr("aria-label","Event languages").children(link("Irish",routes.Events({params:{shelf:"Été"},search:{language:"ga"}})),link("English",routes.Events({params:{shelf:"Été"},search:{language:"en"}}))))
+}})
+const addresses=["/library/shelves/%C3%89t%C3%A9/events?language=GA","/library/shelves/Winter/events?language=ga"]
+const html=await Effect.runPromise(Effect.forEach(addresses,address=>withRouteResult(Option.getOrThrow(routes.parse(address)),select,{timeout:500},r=>r._tag==="Ready"
+ ?HtmlServer.renderToHtml(Nav,{current:r.snapshot.location}).pipe(Effect.map(x=>x.html)):Effect.die(new Error(r._tag)))))
+console.log(JSON.stringify(html))
+`
+ const path=file("archive-links",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ const [summer,winter]=JSON.parse(result.stdout).map(anchors)
+ assert.deepEqual(summer,[
+  {label:"Summer",href:"/library/shelves/%C3%89t%C3%A9",current:"location"},
+  {label:"Winter",href:"/library/shelves/Winter",current:null},
+  {label:"Irish",href:"/library/shelves/%C3%89t%C3%A9/events?language=ga",current:"page"},
+  {label:"English",href:"/library/shelves/%C3%89t%C3%A9/events?language=en",current:null}])
+ assert.deepEqual(winter,summer.map(a=>({...a,current:a.label==="Winter"?"location":null})))
+}))
+
 test("the documented route-owned service is retained across child links and disposed across owner changes",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Provide a route-owned service")
  const path=file("provider",code)

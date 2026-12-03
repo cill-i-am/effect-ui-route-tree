@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {crossPath,samePage} from "./pending-block-case.mts"
+import {crossPath,samePage,pathIdentity} from "./pending-block-case.mts"
 
 test("while a save is pending, second navigation and cross-path history attempts leave the editor intact",async()=>{
  const result=await crossPath()
@@ -17,4 +17,19 @@ test("holdout: same-path history can change an editor's decoded search while blo
 test("negative: dropping the edit revision and visit check resumes an obsolete proposal",async()=>{
  const result=await crossPath(true)
  assert.deepEqual([result.result,result.attempts,result.href,result.blocked],["navigated",1,"/review/41",false])
+})
+
+const pathnameExpected=(id,first,second)=>({blockedPush:"blocked",blockedBack:2,patch:"navigated",patchIndex:3,presentationBack:2,
+ beforeConfirmation:[`${id}:${second}`],result:"Stale",stillBlocked:true,singleOwnerBack:2,reads:[`${id}:${second}`,`${id}:${first}`],owners:[id],index:1,depth:4})
+
+test("pathname-owned record identity blocks native Back until both dirty scopes release",async()=>{
+ assert.deepEqual(await pathIdentity(),pathnameExpected("7",1,2))
+})
+
+test("holdout: nested shelf identity blocks Back while presentation history remains available",async()=>{
+ assert.deepEqual(await pathIdentity(true),pathnameExpected("west","ga","en"))
+})
+
+test("negative: stale confirmation without the visit check releases both dirty owners",async()=>{
+ assert.deepEqual(await pathIdentity(false,true),{...pathnameExpected("7",1,2),result:"navigated",stillBlocked:false,singleOwnerBack:null})
 })

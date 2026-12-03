@@ -666,6 +666,8 @@ In an application, a stale confirmation should close the prompt without discardi
 
 While a save is pending, keep the captured proposal and edit revision separate from later navigation attempts. The native `router.back` and `router.forward` commands respect an active block, but host history traversal has a different rule: Effect UI allows a quiet Back or Forward to the same route tag and pathname, even when search changes. If a decoded search field identifies the edited record, the editor can change despite the block. Retire only the outgoing editor's dirty scope, and check its visit sequence and revision again before resuming the saved proposal. Returning to the original editor with Forward does not restore the old visit sequence. The [in-process blocker fixture](test/pending-block-case.mts) exercises both forms of traversal and a deliberately stale save.
 
+When changing records must respect dirty-state blocking, put the edited record's identity in the pathname, for example `/projects/7/edit/2`, and reserve search for presentation changes such as `?panel=notes`. The native blocker then reverts a cross-path Back while either editor scope is dirty, but still permits same-path presentation history. The blocker fixture verifies this distinction and stale confirmation with two scopes in memory history; it does not establish an arbitrary destination predicate or browser behavior.
+
 Effect UI also offers the `Router.blocked(key)` subscription for component models. These blocks are not a save operation or a guarantee against browser document closure. Test browser history and unload behavior separately from this memory-router example.
 
 ## Change presentation search while an editor is dirty

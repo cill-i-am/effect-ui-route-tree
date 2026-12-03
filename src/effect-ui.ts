@@ -106,6 +106,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
   let selected:{readonly seq:number;readonly branch:readonly Member[]}|undefined
   let carry:{readonly seq:number;readonly members:Set<Member>;receipt?:{request:ReceiptRequest;member:Member}}|undefined
   let attempt=0,matchedSeq:number|undefined
+  let outsideLocation:Router.Location|undefined
   let issued:{readonly id:string;readonly segment:string;readonly seq:number}|undefined
   const native=router.changes.pipe(Stream.map(location=>{
    return {location,command:undefined as RevalidationInput|undefined}
@@ -118,9 +119,9 @@ function sectionSource<U extends Router.Routes,R,R2>(
    if(location.seq!==router.location().seq){port?.finish(receipt,"Abandoned");return Option.none()}
    if(command===undefined){
     // A native followed href can echo an identical visit (including a fragment
-    // edit). The browser owns scrolling; preserve admitted data and work. An
-    // Outside outcome, unlike a matched snapshot, exposes the raw Location.
-    if(matchedSeq===location.seq)return Option.none()
+    // edit). Preserve admitted data and suppress exact Outside echoes, but
+    // publish a different Outside location even at the same sequence.
+    if(matchedSeq===location.seq||outsideLocation===location)return Option.none()
     if(expectedSequence!==location.seq)hops=0
     expectedSequence=undefined
    }
@@ -162,10 +163,10 @@ function sectionSource<U extends Router.Routes,R,R2>(
    }
    if(Option.isNone(parsed)){
     if(carry?.seq===location.seq)port?.finish(carry.receipt?.request,"Rejected")
-    matchedSeq=undefined;selected=undefined;carry=undefined
+    matchedSeq=undefined;outsideLocation=location;selected=undefined;carry=undefined
     return Option.some({outside:{exit:{_tag:"Outside",location},seq:location.seq,attempt:version}})
    }
-   matchedSeq=location.seq
+   matchedSeq=location.seq;outsideLocation=undefined
    return Option.some({location:parsed.value as L,seq:location.seq,attempt:version,...(invalid!==undefined&&{invalidateFrom:invalid})})
   }),Stream.filter(Option.isSome),Stream.map(o=>o.value))
   return resolveLifecycle<L,never,R2,R,Departure,Visit,Delivery>(inputs,select,{pending:options.pending??"progressive",trace:options.trace===true,...(options.pendingAfter!==undefined&&{pendingAfter:options.pendingAfter})},

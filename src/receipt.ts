@@ -81,8 +81,13 @@ export const makeReceiptController=()=>{
    },
    outside:(s:number,version:number)=>visits.end(s,version,"Outside"),
    terminal:(s:number,version:number,result:"Ready"|"Failed")=>{
+    // A terminal visit waiter may submit the next refresh synchronously.
+    // Retire this reservation first, then record the visit outcome before
+    // waking the original receipt caller.
+    const completed=active?.seq===s&&active.attempt===version?active:undefined
+    if(completed)active=undefined
     visits.end(s,version,result)
-    if(active?.seq===s&&active.attempt===version)finish(active,result)
+    if(completed)Deferred.doneUnsafe(completed.done,Effect.succeed(result))
    }}
  })
  return {refresh,awaitVisit,connect}

@@ -288,6 +288,24 @@ test("holdout: a missing archive entry retains its shelf but leaves the section 
  })).pipe(Effect.provide(Router.memory({routes:host,url:"/shelf/west/entry/absent?lang=en"})),Effect.timeout("3 seconds")))
 })
 
+test("snapshot metadata follows only presentable nested frames and rejects response-driven titles",()=>coldConsumer(({file,compile,dir})=>{
+ const code=readFileSync(join(root,"test","snapshot-meta-case.mts"),"utf8"),path=file("metadata",code)
+ assertCompiles(compile,path)
+ const run=path=>spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ const result=run(path);assert.equal(result.status,0,result.stdout+result.stderr)
+ const outcomes=result.stdout.trim().split("\n").map(line=>JSON.parse(line))
+ assert.equal(outcomes.length,2)
+ for(const [i,outcome] of outcomes.entries()){
+  const owner=i===0?"Owner 7":"Owner west",canonical=i===0?"/project/7":"/shelf/west"
+  assert.deepEqual(outcome.winner,{crumbs:[owner,"winner"],title:`winner · ${owner}`,canonical})
+  assert.deepEqual(outcome.missing,{crumbs:[owner,"Missing record"],title:`Missing record · ${owner}`,canonical})
+  assert.deepEqual(outcome.denied,{crumbs:[]});assert.deepEqual(outcome.negative,["slow"])
+ }
+ const stale=code.replace("negative.push(title)","meta.push(title)")
+ assert.notEqual(stale,code)
+ const bad=run(file("stale",stale));assert.notEqual(bad.status,0);assert.match(bad.stderr,/slow/)
+}))
+
 test("the search correction recipe narrows before I/O and keys by record and edition",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Offer a search correction view"),path=file("search-correction",code)
  assertCompiles(compile,path)

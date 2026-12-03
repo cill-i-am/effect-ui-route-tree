@@ -489,6 +489,14 @@ console.log(JSON.stringify(result))
 
 The missing report keeps `Project 41` and links back to `/projects/41`. Both `/not-a-route` and the malformed required `edition` reach the host's `NotFound` case on the pinned Effect UI version. Native resolution doesn't retain a separate malformed-required-search reason in that case. Render the catch-all at the host; the feature's `Outside` outcome carries no old project data.
 
+### Compose breadcrumbs and page metadata
+
+Derive breadcrumbs and page metadata from the same observed route snapshot as the view. Read the parent and child with `data(snapshot, segment)` and compose their head contributions with Effect UI's `Head` and `HtmlHead`. When the child is ready, use its title. When its own boundary reports `NotFound`, use a missing-record title and keep the admitted parent's breadcrumb and canonical link. If the parent is denied, omit its metadata as well as that of its child.
+
+See the [runnable snapshot metadata example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/snapshot-meta-case.mts). In a Git checkout, after `npm ci` and `npm run build`, run `node test/snapshot-meta-case.mts`. It uses `HtmlHead.merge` to compose a parent title template, canonical link, and child title. The parent overview link uses its typed route printer. The example verifies the composed values in memory, not browser head updates.
+
+Do not set the title in a loader's response callback. A superseded response may arrive after a new visit has committed. Project metadata from the winning snapshot, and choose a parent-only fallback or omit the child contribution while it is pending.
+
 ## Offer a search correction view
 
 If the product should keep a known path open when a search field is missing or fails to decode, declare that field with `Schema.optionalKey`. Truly required fields still fall through to the native catch-all. The optional field is a product choice: narrow it before calling the record loader, and include all decoded inputs in the segment identity.

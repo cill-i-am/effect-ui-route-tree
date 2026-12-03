@@ -676,6 +676,8 @@ When changing records must respect dirty-state blocking, put the edited record's
 
 Effect UI also offers the `Router.blocked(key)` subscription for component models. These blocks are not a save operation or a guarantee against browser document closure. Test browser history and unload behavior separately from this memory-router example.
 
+If an app-owned push deliberately requests Back from its native `onLeave` callback, record that one-shot intent in the callback and consume it after the push effect returns. Calling `history.go(-1)` synchronously from `onLeave` can lose an intermediate history entry on the pinned memory router. Keep the intent local to the initiating command, discard it if the command is canceled or blocked, and use `router.back` after a successful push so existing blockers still apply. Handle a blocked Back normally. The [memory-history regression](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/pending-block.test.mjs) checks typed search and nested Unicode paths along with the direct-traversal failure. Run it from a Git checkout with `node --test test/pending-block.test.mjs` after installing dependencies and building. This recipe is for app-controlled callbacks and does not establish a general atomic navigation guarantee or browser behavior.
+
 ## Change presentation search while an editor is dirty
 
 Native `patchSearch` can change search while a block is held. Expose a narrow application command for presentation fields only. If a search field identifies the edited record, leave it out of that command. Construct the actual patch from the allowed field, rather than passing an arbitrary object through to the router.

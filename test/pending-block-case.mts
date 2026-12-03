@@ -3,6 +3,42 @@ import {Deferred,Effect,Exit,Fiber,Queue,Schema,Scope,Stream} from "effect"
 import {atRoute,data,define,type Snapshot} from "effect-ui-route-tree"
 import {shareRefreshableSection} from "effect-ui-route-tree/effect-ui"
 
+export async function leaveBack(nested = false, direct = false) {
+ const routes = Route.union({
+  Edit: Route.make("/edit", {search:{page:Schema.Int}}),
+  Item: Route.make("/folders/:folder/items/:id", {params:{folder:Schema.String,id:Schema.String}}),
+  Home: Route.make("/")
+ })
+ const first = nested ? routes.Item({params:{folder:"東京",id:"a"}}) : routes.Edit({search:{page:1}})
+ const second = nested ? routes.Item({params:{folder:"東京",id:"b"}}) : routes.Edit({search:{page:2}})
+ const history = Router.memoryHistory(routes.print(first))
+ let armed = false
+ let requested = false
+ const pops: Array<[string, number]> = []
+ return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+  const router = yield* Router.Router
+  yield* router.push(second)
+  const from = router.location().seq
+  const unlisten = history.listen(url => pops.push([url, router.location().seq]))
+  yield* Effect.addFinalizer(() => Effect.sync(unlisten))
+  armed = true
+  const outcome = yield* router.push(routes.Home())
+  const committed = router.location().seq
+  const entries = history.entries()
+  let back
+  if (requested) {
+   requested = false
+   back = yield* router.back
+  }
+  return {from, outcome, committed, entries, back, final:router.location().url, finalSeq:router.location().seq, pops}
+ })).pipe(Effect.provide(Router.make({routes,history,onLeave:()=>{
+  if (!armed) return
+  armed = false
+  if (direct) history.go(-1)
+  else requested = true
+ }}))))
+}
+
 const assert=(condition:unknown,message:string)=>{if(!condition)throw new Error(message)}
 
 export async function crossPath(mutate=false){

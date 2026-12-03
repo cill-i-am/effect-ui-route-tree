@@ -283,6 +283,23 @@ console.log(JSON.stringify({ ...result, opened, closed }))
 
 Both `opened` and `closed` are `[41, 42]`. The first project serves both children; the second project gets its own service. Use `matchFrame` to tell whether a provider was admitted, because the provider's frame value is `void`. If a child is placed outside the provider, its Effect service requirement remains visible to TypeScript. Supply it from a different owner only if that is the intended lifetime.
 
+Providers can also depend on an already admitted ancestor's service. For example, extend the project-source declaration above with an edition-specific provider:
+
+```ts
+import { forbidden } from "effect-ui-route-tree"
+
+class EditionSource extends Context.Service<EditionSource, { readonly label: string }>()("EditionSource") {}
+const editionSource = define<typeof routes.cases.Activity.Type>().provide(source, "edition-source", {
+  deps: route => route.search.edition,
+  beforeLoad: route => ProjectSource.use(client =>
+    client.id === route.params.id ? Effect.void : Effect.fail(forbidden("Wrong project"))),
+  layer: edition => Layer.effect(EditionSource,
+    ProjectSource.useSync(client => ({ label: `${client.id}:${edition}` })))
+})
+```
+
+The edition provider's guard and Layer can read `ProjectSource`. Its own `EditionSource` becomes available only after that guard succeeds and the Layer is built. A descendant can use both services in its guard or loader. If you expect a completely supplied branch, check its selection against `RouteSelection<YourRoute, never>`; a remaining service type names the missing dependency. In particular, reading a provider's own service in its guard requires that service from an earlier owner. The [runnable dependent-Layer fixture](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/dependent-layer-case.mts) checks this boundary and child-before-parent release order for two separate branches.
+
 ## Render inside a request scope
 
 On the server, decode the location at the host boundary, then select the route tree using `effect-ui-route-tree/server`. Use `withRouteResult` when you finish rendering inside its callback. For a response body that reads a route resource later, use `acquireRouteResult` in a fresh request scope that stays open until the host finishes or cancels that body. Do not return a lazy stream from `withRouteResult` or from a scope that ends before the body is consumed.

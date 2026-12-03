@@ -73,6 +73,64 @@ flowchart LR
 
 The complete example connects the segments to the browser with `atRoute` and `shareRefreshableSection`. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
+## Mark current navigation links
+
+Use a real anchor with `routes.print(target)` as its `href`. Effect UI's browser router handles ordinary link navigation; the anchor still has a destination for copy-link and open-in-new-tab actions. Mark an exact declared route with `aria-current="page"`. In a separate, labeled section navigation, use `aria-current="location"` on the containing section when a nested detail is current. Compare decoded section keys, not just the route tag or a pathname prefix.
+
+Save this example as `links.mts` and run `node links.mts`. It renders three navigation states to HTML using public APIs, without starting a browser:
+
+```ts
+import { Route } from "@effect/ui"
+import { Html, HtmlServer } from "@effect/ui/html"
+import { Effect, Schema } from "effect"
+import { atRoute, define } from "effect-ui-route-tree"
+import { withRouteResult } from "effect-ui-route-tree/server"
+
+const params = { id: Schema.Int }
+const routes = Route.union({
+  Project: Route.make("/projects/:id", { params }),
+  Report: Route.make("/projects/:id/report", { params, search: { edition: Schema.Int } })
+})
+type Location = typeof routes.Type
+const project = define<Location>().fromDeps(undefined, "project", {
+  deps: route => route.params.id, load: Effect.succeed
+})
+const report = define<typeof routes.cases.Report.Type>().fromDeps(project, "report", {
+  deps: route => route.search.edition, load: Effect.succeed
+})
+const select = routes.match({ Project: route => atRoute(route, project), Report: route => atRoute(route, report) })
+
+const Navigation = Html.component({ name: "ProjectNavigation", props: Schema.Struct({ current: routes }),
+  model: Schema.Struct({}), message: Schema.Never }).make({ init: () => ({}), update: $ => $.model, view: h => {
+  const { current } = h.props
+  const link = (label: string, target: Location, section = false) => {
+    const marker = routes.print(current) === routes.print(target) ? "page"
+      : section && current.params.id === target.params.id ? "location" : undefined
+    const anchor = h.a.attr("href", routes.print(target))
+    return (marker ? anchor.attr("aria-current", marker) : anchor).children(label)
+  }
+  return h.div(
+    h.nav.attr("aria-label", "Project sections").children(
+      link("Project 41", routes.Project({ params: { id: 41 } }), true),
+      link("Project 42", routes.Project({ params: { id: 42 } }), true)),
+    h.nav.attr("aria-label", "Report editions").children(
+      link("Edition 7", routes.Report({ params: { id: 41 }, search: { edition: 7 } })),
+      link("Edition 8", routes.Report({ params: { id: 41 }, search: { edition: 8 } }))))
+} })
+
+const documents = await Effect.runPromise(Effect.forEach([
+  routes.Report({ params: { id: 41 }, search: { edition: 7 } }),
+  routes.Report({ params: { id: 41 }, search: { edition: 8 } }),
+  routes.Report({ params: { id: 42 }, search: { edition: 7 } })
+], current => withRouteResult(current, select, { timeout: 500 }, result => {
+  if (result._tag !== "Ready") return Effect.die(new Error(result._tag))
+  return HtmlServer.renderToHtml(Navigation, { current: result.snapshot.location }).pipe(Effect.map(page => page.html))
+})))
+console.log(JSON.stringify(documents))
+```
+
+For project 41, the section link has `aria-current="location"`, and only the selected edition has `aria-current="page"`. For project 42, neither of project 41's edition links is current. Keep the two navigation groups separately labeled, and do not mark multiple links current within the same group. In a live view, use the observed decoded snapshot location. Decide which declared search fields define an exact destination; presentation-only search may need a narrower comparison than the full printed route. This example verifies markup, not physical browser actions.
+
 ## Provide a route-owned service
 
 Use `define().provide` when a parent owns a service, such as a scoped project client, that its child loaders need. Supply an Effect `Layer` through `layer`. The router builds it after admission, using the parent's decoded dependency key, and releases it when the parent leaves or reloads. Children use the service directly; it is not view data passed from `data(snapshot, parent)`.

@@ -6,7 +6,7 @@ import {createRequire} from "node:module"
 import {dirname,join,resolve} from "node:path"
 import {fileURLToPath} from "node:url"
 import {Route,Router} from "@effect/ui"
-import {Context,Effect,Exit,Layer,Option,Queue,Scope,Stream} from "effect"
+import {Context,Effect,Exit,Layer,Option,Queue,Schema,Scope,Stream} from "effect"
 import {data,define,matchFrame,unavailable} from "effect-ui-route-tree"
 import {shareRefreshableSection} from "effect-ui-route-tree/effect-ui"
 import {withRouteResult} from "effect-ui-route-tree/server"
@@ -42,6 +42,52 @@ function assertCompiles(compile,path){
   assert.equal(result.status,0,result.stdout+result.stderr)
  }
 }
+
+test("the documented independent features keep the same local segment label and exact frame ownership",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Embed independent feature sections")
+ const path=file("features",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{
+  first:[{tag:"Matched",own:"Team 7",other:null},{tag:"Outside",host:"Team"}],
+  second:[{tag:"Outside",host:"Personal"},{tag:"Matched",own:"Personal 7",other:null}],
+  third:{tag:"Matched",own:"Personal 8",other:null},teamInactive:true
+ })
+ const wrong=code.replace('atRoute(route, teamDetail)','atRoute(route, personalDetail)')
+ assert.notEqual(wrong,code)
+ for(const exact of [true,false]){
+  const error=compile(file(`wrong-owner-${exact}`,wrong),exact)
+  assert.notEqual(error.status,0)
+  assert.match(error.stdout+error.stderr,/property '_tag' has conflicting types/)
+ }
+}))
+
+test("holdout: two native subsets with overlapping path shapes observe only the host's literal winner",()=>{
+ const host=Route.union({Group:Route.make("/groups/:group/notes/:note",{params:{group:Schema.String,note:Schema.String}}),
+  Aggregate:Route.make("/groups/all/notes/:note",{params:{note:Schema.Int}})})
+ const groupRoutes=host.subset(["Group"]),aggregateRoutes=host.subset(["Aggregate"])
+ return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+  const router=yield* Router.Router,groupReads=[],aggregateReads=[],groupReleases=[],aggregateReleases=[]
+  const group=define().root("detail",r=>r.params.group,r=>Effect.acquireRelease(Effect.sync(()=>{groupReads.push(r.params.group);return r.params.group}),v=>Effect.sync(()=>groupReleases.push(v))))
+  const aggregate=define().root("detail",r=>String(r.params.note),r=>Effect.acquireRelease(Effect.sync(()=>{aggregateReads.push(r.params.note);return r.params.note}),v=>Effect.sync(()=>aggregateReleases.push(v))))
+  const a=yield* shareRefreshableSection(groupRoutes,()=>group),b=yield* shareRefreshableSection(aggregateRoutes,()=>aggregate)
+  const qa=yield* Queue.unbounded(),qb=yield* Queue.unbounded()
+  for(const [section,out] of [[a,qa],[b,qb]])yield* section.changes.pipe(Stream.filter(e=>e._tag==="Outside"||e.snapshot.boundary._tag==="Ready"),Stream.runForEach(e=>Queue.offer(out,e)),Effect.forkScoped({startImmediately:true}))
+  const first=yield* Queue.take(qa),outside=yield* Queue.take(qb)
+  assert.equal(first._tag,"Matched");assert.equal(outside._tag,"Outside");assert.equal(data(first.snapshot,group),"east");assert.equal(data(first.snapshot,aggregate),undefined)
+  yield* router.navigate("/groups/all/notes/7")
+  const next=yield* Queue.take(qa),current=yield* Queue.take(qb)
+  assert.equal(next._tag,"Outside");assert.equal(current._tag,"Matched")
+  assert.equal(next.location.route._tag,"Aggregate");assert.equal(data(current.snapshot,aggregate),7);assert.equal(data(current.snapshot,group),undefined)
+  assert.deepEqual([groupReads,groupReleases,aggregateReads,aggregateReleases],[["east"],["east"],[7],[]])
+  yield* router.back
+  const returned=yield* Queue.take(qa),departed=yield* Queue.take(qb)
+  assert.equal(returned._tag,"Matched");assert.equal(departed._tag,"Outside")
+  assert.equal(data(returned.snapshot,group),"east");assert.equal(data(returned.snapshot,aggregate),undefined)
+  assert.deepEqual([groupReads,groupReleases,aggregateReads,aggregateReleases],[["east","east"],["east"],[7],[7]])
+ })).pipe(Effect.provide(Router.memory({routes:host,url:"/groups/east/notes/7"})),Effect.timeout("3 seconds")))
+})
 
 function anchors(html){
  return [...html.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map(([,attrs,label])=>({label,

@@ -43,6 +43,29 @@ function assertCompiles(compile,path){
  }
 }
 
+test("parent filter deep links preserve each sibling's required child search",()=>coldConsumer(({file,compile,dir})=>{
+ const code=readFileSync(join(root,"test/parent-filter-case.mts"),"utf8"),path=file("parent-filter",code)
+ assertCompiles(compile,path)
+ const run=path=>spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ const result=run(path)
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ const [primary,holdout]=result.stdout.trim().split("\n")
+ const values=["7:open:report:9","7:all:report:9","7:open:review:ga","7:all:review:ga","7:open:review:ga"]
+ assert.deepEqual(JSON.parse(primary),{values,opened:["7:open","7:all","7:open","7:all","7:open"],reads:values})
+ assert.equal(holdout,"archive link holdout passed")
+ const wrong=file("parent-filter-wrong-sibling",code.replace(/^\/\/ @ts-expect-error.*$/m,""))
+ for(const exact of [true,false]){
+  const error=compile(wrong,exact)
+  assert.notEqual(error.status,0)
+  assert.match(error.stdout+error.stderr,/Review[\s\S]*Report/)
+ }
+ const lost=file("parent-filter-lost-edition",code.replace("edition:r.search.edition","edition:1"))
+ assertCompiles(compile,lost)
+ const failure=run(lost)
+ assert.notEqual(failure.status,0)
+ assert.match(failure.stderr,/edition/)
+}))
+
 test("buffered Node responses preserve tagged route errors and render independent fallbacks after cleanup",()=>coldConsumer(({file,compile,dir})=>{
  const code=readFileSync(join(root,"test/server-fallback-case.mts"),"utf8")
  const path=file("server-fallback",code)

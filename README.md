@@ -223,6 +223,8 @@ The destination is `/project/7/report/A?filter=open&edition=2`. If the filter is
 
 The [runnable search retention example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/search-retention-case.mts) checks both defaults and history with a nested report and a Unicode archive. In a Git checkout, after `npm ci` and `npm run build`, run `node test/search-retention-case.mts`.
 
+For a shared filter control on several child routes, use the union's `match` to rebuild the current case with the new filter and that case's own required search fields. Print the result with the host union for a normal deep link. A parent keyed by the filter will reload when the filter changes, even when the child edition or language is unchanged. The [parent-filter example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/parent-filter-case.mts) checks both sibling destinations, canonical defaults, reload counts and Back, including an independent Unicode link schema.
+
 ## Provide a route-owned service
 
 Use `define().provide` when a parent owns a service, such as a scoped project client, that its child loaders need. Supply an Effect `Layer` through `layer`. The router builds it after admission, using the parent's decoded dependency key, and releases it when the parent leaves or reloads. Children use the service directly; it is not view data passed from `data(snapshot, parent)`.

@@ -4,7 +4,7 @@ import type {AwaitVisit} from "./visit.js"
 export type {VisitOutcome} from "./visit.js"
 export type {RefreshReceipt} from "./receipt.js"
 import { Router } from "@effect/ui"
-import { Effect, type Duration, Option, Random, type Scope, Stream } from "effect"
+import { Deferred, Effect, type Duration, Option, Random, type Scope, Stream } from "effect"
 import { resolveLifecycle, type Boundary, type RouteRequest, type RouteChoice, type SelectedServices, type RouteSelector, type Snapshot } from "./core.js"
 
 export { redirectTo } from "./redirect-to.js"
@@ -80,6 +80,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
   const port=receipts?yield* receipts.connect(()=>router.location().seq):undefined
   let hops=0
   let expectedSequence:number|undefined
+  let pendingDispatch:Deferred.Deferred<void>|undefined
   type L=U["Type"]
   type Outside=Extract<SectionOutcome<L>,{_tag:"Outside"}>
   type Departure={readonly exit:Outside;readonly seq:number;readonly attempt:number}
@@ -143,6 +144,11 @@ function sectionSource<U extends Router.Routes,R,R2>(
    // its own route. A separate union can use different schemas for the same tag.
    const version=++attempt,parsed=routes===router.routes?Option.some(location.route):routes.parse(location.url)
    port?.begin(location.seq,version,receipt);stamps?.begin(location.seq,version)
+   // An accepted refresh can supersede a redirect without changing native history.
+   if(pendingDispatch){
+    if(command!==undefined){hops=0;expectedSequence=undefined}
+    Deferred.doneUnsafe(pendingDispatch,Effect.void)
+   }
    if(Option.isNone(parsed)){
     matchedSeq=undefined;selected=undefined;carry=undefined
     return Option.some({outside:{exit:{_tag:"Outside",location},seq:location.seq,attempt:version}})
@@ -175,8 +181,21 @@ function sectionSource<U extends Router.Routes,R,R2>(
      }else{
       const sequence=router.location().seq
       expectedSequence=sequence+1
-      const result=yield* router.navigate(to,{replace:true})
-      if(result!=="blocked"&&router.location().seq!==sequence)return Option.none()
+      const superseded=Deferred.makeUnsafe<void>()
+      pendingDispatch=superseded
+      // The host can suspend before writing the replacement. Release that
+      // dispatch when history advances or an accepted refresh supersedes it.
+      const locationAdvanced=router.changes.pipe(
+       Stream.filter(location=>location.seq!==sequence),
+       Stream.runHead,
+       Effect.flatMap(Option.match({onNone:()=>Effect.never,onSome:()=>Effect.void}))
+      )
+      const dispatch=Effect.suspend(()=>router.location().seq===sequence&&delivery.attempt===attempt
+       ?router.navigate(to,{replace:true})
+       :Effect.void)
+      const result=yield* Effect.raceAllFirst([dispatch,locationAdvanced,Deferred.await(superseded)]).pipe(
+       Effect.ensuring(Effect.sync(()=>{if(pendingDispatch===superseded)pendingDispatch=undefined})))
+      if(result===undefined||router.location().seq!==sequence||delivery.attempt!==attempt)return Option.none()
       expectedSequence=undefined
       issue=unavailable(result==="blocked"?"Route redirect was blocked.":"Route redirect did not change location.")
      }

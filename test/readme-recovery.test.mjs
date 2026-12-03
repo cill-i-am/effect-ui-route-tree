@@ -137,3 +137,105 @@ test("holdout: releasing one editor block does not bypass a second owner or ackn
   assert.deepEqual([aReads,bReads,releases],[1,1,1])
  })).pipe(Effect.provide(Router.memory({routes,url:"/a"})),Effect.timeout("2 seconds")))
 })
+
+const boundaryPrimary=String.raw`
+import {Route,Router} from "@effect/ui"
+import {Deferred,Effect,Option,Queue,Stream} from "effect"
+import {data,define,matchFrame} from "effect-ui-route-tree"
+import {shareRefreshableSection} from "effect-ui-route-tree/effect-ui"
+const routes=Route.union({Detail:Route.make("/projects/:id/report",{params:{id:Schema.Int}})})
+const result=await Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+ const ready=yield* Queue.unbounded<ObservedSnapshot<typeof routes.Type>>(),permit=yield* Deferred.make<void>()
+ const d=define<typeof routes.Type>();let parentReads=0,detailReads=0
+ const parent=d.fromDeps(undefined,"project",{deps:r=>r.params.id,load:id=>Effect.sync(()=>{parentReads++;return "Project "+id})})
+ const permission=d.child(parent,"permission",()=>"",()=>Effect.void)
+ const detail=d.child(permission,"detail",()=>"",()=>Effect.gen(function*(){
+  if(++detailReads===1){yield* Deferred.await(permit);return yield* Effect.fail(RetryableRead.make({_tag:"Unavailable",reason:"ReadBusy",message:"Read unavailable"}))}
+  return "Report 41"
+ }))
+ const section=yield* shareRefreshableSection(routes,()=>detail)
+ yield* section.changes.pipe(Stream.runForEach(e=>e._tag==="Matched"?Queue.offer(ready,e.snapshot):Effect.void),Effect.forkScoped({startImmediately:true}))
+ const next=(test:(s:ObservedSnapshot<typeof routes.Type>)=>boolean)=>Effect.gen(function*(){while(true){const s=yield* Queue.take(ready);if(test(s))return s}})
+ const pending=yield* next(s=>s.boundary._tag==="Pending"&&s.boundary.segment===detail.id)
+ const pendingView=boundaryView(pending.boundary,detail.id)
+ const owner=data(pending,parent),guardAdmitted=Option.isSome(matchFrame(pending,permission))
+ yield* Deferred.succeed(permit,undefined)
+ const failure=yield* next(s=>s.boundary._tag==="Failed"),failedView=boundaryView(failure.boundary,detail.id)
+ if(failedView._tag!=="Retryable")throw new Error("Expected detail Retry")
+ const receipt=yield* section.refresh(failedView.retry,{timeout:500})
+ const settled=yield* next(s=>s.boundary._tag==="Ready")
+ return {pending:pendingView,owner,guardAdmitted,failed:{tag:failedView._tag,segment:failedView.segment,message:failedView.message},
+  parentWhileFailed:data(failure,parent),receipt,value:data(settled,detail),parentReads,detailReads,
+  stale:yield* section.refresh(failedView.retry,{timeout:500})}
+})).pipe(Effect.provide(Router.memory({routes,url:"/projects/41/report"})),Effect.timeout("3 seconds")))
+console.log(JSON.stringify(result))
+`
+
+const boundaryHoldout=String.raw`
+import {Route,Router} from "@effect/ui"
+import {Effect,Option,Queue,Stream} from "effect"
+import {data,define,matchFrame,unavailable} from "effect-ui-route-tree"
+import {shareRefreshableSection} from "effect-ui-route-tree/effect-ui"
+const routes=Route.union({Detail:Route.make("/archive/:shelf/:edition/events",{params:{shelf:Schema.String,edition:Schema.Int},search:{lang:Schema.Literals(["en","ga"])}})})
+const result=await Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+ const router=yield* Router.Router,events=yield* Queue.unbounded<ObservedSnapshot<typeof routes.Type>>()
+ const d=define<typeof routes.Type>();let reads=0,parentReads=0
+ const parent=d.fromDeps(undefined,"collection",{deps:r=>r.params.shelf,load:shelf=>Effect.sync(()=>{parentReads++;return shelf})})
+ const permission=d.child(parent,"permission",r=>r.search.lang,()=>Effect.void,{beforeLoad:r=>r.search.lang==="en"
+  ?Effect.fail(RetryableRead.make({_tag:"Unavailable",reason:"ReadBusy",message:"Check unavailable"})):Effect.void})
+ const detail=d.child(permission,"event",()=>"",()=>Effect.suspend(()=>{reads++;return Effect.fail(unavailable("Unclassified failure"))}))
+ const section=yield* shareRefreshableSection(routes,()=>detail)
+ yield* section.changes.pipe(Stream.filter(e=>e._tag==="Matched"&&e.snapshot.boundary._tag!=="Pending"),
+  Stream.runForEach(e=>e._tag==="Matched"?Queue.offer(events,e.snapshot):Effect.void),Effect.forkScoped({startImmediately:true}))
+ const summary=(s:ObservedSnapshot<typeof routes.Type>)=>{
+  if(s.boundary._tag!=="Failed")throw new Error("Expected problem")
+  const view=boundaryView(s.boundary,detail.id)
+  return {tag:view._tag,segment:s.boundary.segment,issue:s.boundary.issue._tag,owner:data(s,parent),
+   permission:Option.isSome(matchFrame(s,permission)),reads}
+ }
+ const guardFailure=summary(yield* Queue.take(events))
+ yield* router.navigate("/archive/%C3%89t%C3%A9/7/events?lang=ga")
+ return {guardFailure,genericFailure:summary(yield* Queue.take(events)),parentReads}
+})).pipe(Effect.provide(Router.memory({routes,url:"/archive/%C3%89t%C3%A9/7/events?lang=en"})),Effect.timeout("3 seconds")))
+console.log(JSON.stringify(result))
+`
+
+test("before: the core Boundary type does not carry an observed Retry ticket",()=>coldConsumer(({file,compile})=>{
+ const baseline=file("core-boundary",`import type {Boundary} from "effect-ui-route-tree"\nexport const help=(b:Boundary)=>b._tag==="Failed"?b.retry:undefined`)
+ for(const exact of [true,false]){
+  const result=compile(baseline,exact)
+  assert.notEqual(result.status,0)
+  assert.match(result.stdout+result.stderr,/TS2339/)
+  assert.match(result.stdout+result.stderr,/retry/)
+ }
+}))
+
+test("primary: documented typed boundary helper selects a pending detail and dispatches its exact Retry",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Render the owning pending or failure boundary")
+ const path=file("detail-recovery",code+"\n"+boundaryPrimary)
+ assertCompiles(compile,path)
+ const run=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(run.status,0,run.stdout+run.stderr)
+ assert.deepEqual(JSON.parse(run.stdout),{pending:{_tag:"Pending",segment:"detail",indicator:"shown"},owner:"Project 41",guardAdmitted:true,
+  failed:{tag:"Retryable",segment:"detail",message:"Read unavailable"},parentWhileFailed:"Project 41",receipt:"Ready",value:"Report 41",parentReads:1,detailReads:2,stale:"Rejected"})
+}))
+
+test("holdout: an ancestor's matching reason and a generic child Unavailable do not qualify for local Retry",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Render the owning pending or failure boundary")
+ const run=(name,helper)=>{
+  const path=file(name,helper+"\n"+boundaryHoldout)
+  assertCompiles(compile,path)
+  const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+  assert.equal(result.status,0,result.stdout+result.stderr)
+  return JSON.parse(result.stdout)
+ }
+ const correct=run("archive",code)
+ assert.deepEqual(correct,{guardFailure:{tag:"Failure",segment:"permission",issue:"Unavailable",owner:"Été",permission:false,reads:0},
+  genericFailure:{tag:"Failure",segment:"event",issue:"Unavailable",owner:"Été",permission:true,reads:1},parentReads:1})
+ const noOwner=code.replace("boundary.segment === detailId && isRetryableRead(boundary.issue)","isRetryableRead(boundary.issue)")
+ assert.notEqual(noOwner,code)
+ assert.equal(run("missing-owner",noOwner).guardFailure.tag,"Retryable")
+ const tagOnly=code.replace("boundary.segment === detailId && isRetryableRead(boundary.issue)",'boundary.segment === detailId && boundary.issue._tag === "Unavailable"')
+ assert.notEqual(tagOnly,code)
+ assert.equal(run("missing-reason",tagOnly).genericFailure.tag,"Retryable")
+}))

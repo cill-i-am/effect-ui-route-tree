@@ -278,6 +278,21 @@ test("the documented scoped recovery recipe runs and a RouteIssue is not a Retry
  assert.match(rejected.stdout+rejected.stderr,/TS2345/)
 }))
 
+test("mixed leaf failures select a retry ticket for the current visit and keep independent notes loaded",()=>coldConsumer(({file,compile,dir})=>{
+ const path=file("leaf-repair",readFileSync(join(root,"test","leaf-repair-case.mts"),"utf8"))
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ const cases=result.stdout.trim().split("\n").map(line=>JSON.parse(line))
+ assert.equal(cases.length,2)
+ for(const [i,outcome] of cases.entries()){
+  const [id,missing,repaired]=i===0?["7","0","1"]:["west","missing","repair"]
+  assert.deepEqual(outcome,{nested:i===1,missingView:{parent:`Owner ${id}`,record:null,retry:false},
+   failedView:{parent:`Owner ${id}`,record:null,retry:true},repairedView:{parent:`Owner ${id}`,record:`Record ${repaired}`,retry:false},
+   reads:[missing,repaired,repaired,repaired],parentReads:[id],siblingReads:[id],stale:"Rejected",idRefresh:"Ready"})
+ }
+}))
+
 test("holdout: retrying a failed ancestor admits its descendant only after recovery",()=>{
  const routes=Route.union({Detail:Route.make("/detail")})
  return Effect.runPromise(Effect.scoped(Effect.gen(function*(){

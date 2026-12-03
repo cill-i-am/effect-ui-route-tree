@@ -438,6 +438,8 @@ console.log(JSON.stringify(result))
 
 The resulting `parentReads` is `1`, `activityReads` is `2`, `receipt` is `Ready` and `stale` is `Rejected`. In a UI, render the failure and offer a deliberate retry for a recoverable issue. Use the latest ticket if another failure is published. A `Ready` receipt confirms the route attempt, not a DOM paint. `Abandoned` and `Rejected` are not new loader failures; `TimedOut` means the caller stopped waiting, not that the live view's loader was cancelled. Keep the observer scoped to the view, and let the next live snapshot determine what to render.
 
+A loader can return both `notFound` for a known missing record and `unavailable` for a transient read failure. If TypeScript cannot infer the error union inside `Effect.suspend`, annotate the callback's return as `Effect.Effect<YourRecord, RouteIssue>`. Offer Retry only for the recoverable leaf issue. Pass its observed ticket to `section.refresh`; `refresh(leaf.id)` targets the current producer, so a delayed action captured on an older visit must not substitute a segment ID for its stale ticket. The [mixed-error recovery example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/leaf-repair-case.mts) checks a corrected search, a stale ticket, and a valid retry while the parent and independent notes surface remain loaded.
+
 ## Render the owning pending or failure boundary
 
 When you extract a view helper, use `ObservedSnapshot` from `effect-ui-route-tree/effect-ui`. The core `Boundary` type describes the lifecycle but does not contain a Retry ticket. The observed boundary tells you which segment owns the pending work or failure, even when that segment has no admitted frame yet.

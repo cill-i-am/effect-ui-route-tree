@@ -372,6 +372,44 @@ test("holdout: releasing one editor block does not bypass a second owner or ackn
  })).pipe(Effect.provide(Router.memory({routes,url:"/a"})),Effect.timeout("2 seconds")))
 })
 
+test("the dirty editor presentation recipe preserves record identity and rejects an identity patch",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Change presentation search while an editor is dirty"),path=file("panel",code)
+ assertCompiles(compile,path)
+ const run=path=>spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ const result=run(path),expected={changed:"navigated",other:"blocked",panel:"notes",edition:1,record:"7:1",reads:["7:1"]}
+ assert.equal(result.status,0,result.stdout+result.stderr);assert.deepEqual(JSON.parse(result.stdout),expected)
+ const wrong=code.replace('initial, {panel: "notes"}', 'initial, {panel: "notes", edition: 2}')
+ assert.notEqual(wrong,code)
+ for(const exact of [true,false]){
+  const error=compile(file(`identity-patch-${exact}`,wrong),exact)
+  assert.notEqual(error.status,0);assert.match(error.stdout+error.stderr,/edition/)
+ }
+ const wider=code.replace('const changed = yield* changePanel(router, initial, {panel: "notes"})','const wider: Edit["search"] = {panel: "notes", edition: 2}\n  const changed = yield* changePanel(router, initial, wider)')
+ assert.notEqual(wider,code)
+ const widened=file("wider",wider);assertCompiles(compile,widened)
+ const safe=run(widened);assert.equal(safe.status,0,safe.stdout+safe.stderr);assert.deepEqual(JSON.parse(safe.stdout),expected)
+ const unsafe=run(file("unsafe-forward",wider.replace("{panel: patch.panel}, {history:","patch, {history:")))
+ assert.equal(unsafe.status,0,unsafe.stdout+unsafe.stderr);assert.equal(JSON.parse(unsafe.stdout).edition,2)
+}))
+
+test("holdout: a nested shelf editor's panel patch leaves its language identity and parent intact",()=>{
+ const routes=Route.union({Edit:Route.make("/shelf/:shelf/edit",{params:{shelf:Schema.String},search:{language:Schema.Literals(["ga","en"]),panel:Schema.Literals(["main","notes"])}})})
+ const reads=[],owners=[],d=define(),parent=d.fromDeps(undefined,"shelf",{deps:r=>r.params.shelf,load:shelf=>Effect.sync(()=>owners.push(shelf))})
+ const editor=d.fromDeps(parent,"entry",{deps:r=>r.search.language,load:language=>Effect.sync(()=>{reads.push(language);return language})})
+ const initial=routes.Edit({params:{shelf:"west"},search:{language:"ga",panel:"main"}}),history=Router.memoryHistory(routes.print(initial))
+ return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+  const router=yield* Router.Router,events=yield* Queue.unbounded(),section=yield* shareRefreshableSection(routes,r=>atRoute(r,editor))
+  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Matched"&&e.snapshot.boundary._tag==="Ready"),Stream.runForEach(e=>Queue.offer(events,e.snapshot)),Effect.forkScoped({startImmediately:true}))
+  yield* Queue.take(events);yield* router.block("shelf-draft")
+  const patch={panel:"notes",language:"en"}
+  assert.equal(yield* router.patchSearch(initial,{panel:patch.panel},{history:"push"}),"navigated")
+  const next=yield* Queue.take(events);assert.equal(data(next,editor),"ga");assert.equal(next.location.search.panel,"notes")
+  assert.equal(yield* router.push(routes.Edit({params:{shelf:"east"},search:{language:"ga",panel:"notes"}})),"blocked")
+  history.go(-1);assert.equal((yield* Queue.take(events)).location.search.panel,"main")
+  assert.deepEqual(reads,["ga"]);assert.deepEqual(owners,["west"])
+ })).pipe(Effect.provide(Router.memory({routes,history})),Effect.timeout("3 seconds")))
+})
+
 const boundaryPrimary=String.raw`
 import {Route,Router} from "@effect/ui"
 import {Deferred,Effect,Option,Queue,Stream} from "effect"

@@ -296,6 +296,23 @@ console.log(JSON.stringify(output))
 
 Expect `buffered` to be `"Report A"`, `streamed` to be `["Report B"]`, and `releases` to be `["A", "B"]`. In an HTTP adapter, let the host own the response body and its cancellation scope instead of collecting the stream as above. The timeout bounds route readiness, not response delivery. This API does not perform browser hydration or own transport cancellation.
 
+### Stream a Web response body
+
+If the host consumes a Web `ReadableStream`, acquire the route inside `Stream.unwrap` so the stream's scope owns the route resources. Return the resulting body from the stream-producing Effect, then use Effect's `Stream.toReadableStreamWith` with the context required by that body. For example, with no remaining services and a host-provided abort signal:
+
+```ts
+const stream = Stream.unwrap(Effect.gen(function* () {
+  const result = yield* acquireRouteResult(id, select, {timeout: "1 second"})
+  // Handle the route outcome before producing body chunks.
+  return makeBody(result)
+}))
+const body = Stream.toReadableStreamWith(stream, Context.empty(), {signal})
+```
+
+Set the HTTP status, headers, and redirect handling at the host boundary before committing the response. This body pattern is for responses whose status is already determined, or for hosts that can defer committing headers until route resolution. The Web adapter interrupts the producer on reader cancellation or signal abort, and closes its scope on EOF or producer failure. Do not separately close the request scope when returning the body.
+
+The [runnable Web stream example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/webstream-case.mts) exercises two concurrent requests, cancellation during a pull, normal completion, producer failure, idle abort, and an escaped closed handle. In a Git checkout, after `npm ci` and `npm run build`, run `node test/webstream-case.mts`. It uses Web stream readers in process; test your HTTP server's disconnect and abort propagation separately.
+
 ## Reuse a buffered public DTO on the first visit
 
 For a versioned, immutable public record, you can avoid repeating its physical read after a buffered server render. Inside `withRouteResult`, project the record to a schema-backed public DTO. Include the exact decoded route's printed identity and the DTO's complete data key in the component props. Render with `HtmlServer.renderToHtml(..., { includeProps: true })`; the server route scope still closes when the callback finishes.

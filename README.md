@@ -61,6 +61,8 @@ const activity = define<typeof routes.cases.Activity.Type>().child(
 const href = routes.print(routes.Activity({ params: { id: 41 } }))
 ```
 
+Type a shared parent with the route union it serves and a leaf with its own case type. A parent declared for a different sibling is rejected at the child declaration, even if both siblings have identical parameter and search schemas. If TypeScript reports incompatible `parent` types or suggests adding `undefined`, look for the conflicting route `_tag` in the diagnostic; changing optionality will not fix the mismatch. The same case type checks search fields in `deps` and `beforeLoad` before you render anything.
+
 ```mermaid
 flowchart LR
   URL[Typed URL] --> G{Project guard}

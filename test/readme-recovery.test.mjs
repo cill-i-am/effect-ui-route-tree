@@ -43,6 +43,24 @@ function assertCompiles(compile,path){
  }
 }
 
+test("buffered Node responses preserve tagged route errors and render independent fallbacks after cleanup",()=>coldConsumer(({file,compile,dir})=>{
+ const code=readFileSync(join(root,"test/server-fallback-case.mts"),"utf8")
+ const path=file("server-fallback",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8"})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{
+  responses:[[200,"record:7"],[404,"report: Report missing"],[503,"archive: Archive unavailable"]],
+  events:["open:7","render:7","close:7","open:0","close:0","fallback+NotFound","fallback-NotFound","open:Été","close:Été","fallback+Unavailable","fallback-Unavailable"]
+ })
+ const wrong=file("server-fallback-negative",code.replace(/^\s*\/\/ @ts-expect-error.*$/m,""))
+ for(const exact of [true,false]){
+  const error=compile(wrong,exact)
+  assert.notEqual(error.status,0)
+  assert.match(error.stdout+error.stderr,/Property 'snapshot' does not exist on type 'Failure'/)
+ }
+}))
+
 test("nested dependent Layers close their service requirements after admission",()=>coldConsumer(({file,compile,dir})=>{
  const code=readFileSync(join(root,"test/dependent-layer-case.mts"),"utf8")
  const path=file("dependent-layer",code)

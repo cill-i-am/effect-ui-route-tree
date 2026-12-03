@@ -306,6 +306,8 @@ On the server, decode the location at the host boundary, then select the route t
 
 Closing the supplied request scope also cancels an in-progress acquisition; retry with a new request scope.
 
+For a buffered Node response, finish rendering the body inside `withRouteResult`, then construct the response from that detached value. Route failures are tagged result values, not Effect failures: narrow the result before reading its snapshot. A failed acquisition has already released its partial route resources when the callback runs; if rendering a fallback needs resources, give it an independent scope. The [in-process response example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/server-fallback-case.mts) demonstrates this with Node's `Response`.
+
 This standalone example uses an in-process stream to demonstrate both lifetimes. Save it as `server.mts` and run `node server.mts`:
 
 ```ts

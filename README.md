@@ -149,6 +149,46 @@ console.log(JSON.stringify(result))
 
 The resulting `parentReads` is `1`, `activityReads` is `2`, `receipt` is `Ready` and `stale` is `Rejected`. In a UI, render the failure and offer a deliberate retry for a recoverable issue. Use the latest ticket if another failure is published. A `Ready` receipt confirms the route attempt, not a DOM paint. `Abandoned` and `Rejected` are not new loader failures; `TimedOut` means the caller stopped waiting, not that the live view's loader was cancelled. Keep the observer scoped to the view, and let the next live snapshot determine what to render.
 
+## Render the owning pending or failure boundary
+
+When you extract a view helper, use `ObservedSnapshot` from `effect-ui-route-tree/effect-ui`. The core `Boundary` type describes the lifecycle but does not contain a Retry ticket. The observed boundary tells you which segment owns the pending work or failure, even when that segment has no admitted frame yet.
+
+For a detail that can recover from a known temporary read failure, define a structured issue and project the observed boundary into your view model. Check both the owning segment and the reason; `Unavailable` alone can also represent an interrupted read or an unexpected defect.
+
+```ts
+import { Schema } from "effect"
+import type { RouteIssue } from "effect-ui-route-tree"
+import type { ObservedSnapshot, RetryTicket } from "effect-ui-route-tree/effect-ui"
+
+export const RetryableRead = Schema.Struct({
+  _tag: Schema.Literal("Unavailable"),
+  reason: Schema.Literal("ReadBusy"),
+  message: Schema.String
+})
+const isRetryableRead = Schema.is(RetryableRead)
+
+export type BoundaryView =
+  | { readonly _tag: "Ready" }
+  | { readonly _tag: "Pending"; readonly segment: string; readonly indicator: "waiting" | "shown" }
+  | { readonly _tag: "Failure"; readonly segment: string; readonly issue: RouteIssue }
+  | { readonly _tag: "Retryable"; readonly segment: string; readonly message: string; readonly retry: RetryTicket }
+
+export function boundaryView(boundary: ObservedSnapshot<unknown>["boundary"], detailId: string): BoundaryView {
+  if (boundary._tag === "Ready") return { _tag: "Ready" }
+  if (boundary._tag === "Pending") return {
+    _tag: "Pending", segment: boundary.segment, indicator: boundary.indicator ?? "shown"
+  }
+  if (boundary.segment === detailId && isRetryableRead(boundary.issue)) return {
+    _tag: "Retryable", segment: boundary.segment, message: boundary.issue.message, retry: boundary.retry
+  }
+  return { _tag: "Failure", segment: boundary.segment, issue: boundary.issue }
+}
+```
+
+Map only your known temporary read error to `RetryableRead.make({ _tag: "Unavailable", reason: "ReadBusy", message: "Read unavailable" })` in the loader. Call `boundaryView(snapshot.boundary, detail.id)` in the observed view, and send `view.retry` to `section.refresh` only for `Retryable`. Render the parent from the same snapshot with `data(snapshot, parent)`; use `matchFrame` when an admitted frame's value can legitimately be `undefined`. Pending work in one segment does not prove that another is admitted.
+
+If a guard and loader share a segment, their failures name the same owner. Put them in separate segments when the UI must distinguish their recovery policies. Keep authorization checks on the live route and server; a Retry ticket is not authorization.
+
 ## Resume a blocked navigation
 
 For an editor with unsaved changes, hold Effect UI's `router.block(key)` in the scope that owns the dirty state. A blocked navigation leaves the current route and its loaders in place. Keep the proposed typed destination, native visit sequence, and edit revision in transient view state. If the user confirms a discard or finishes saving, check that they still refer to the current editor before releasing its block and reissuing the navigation.

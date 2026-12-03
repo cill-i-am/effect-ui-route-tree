@@ -25,6 +25,15 @@ export const makePublicRead = <Key, A, E, R>(
       ))
     })
   })
+  const releaseRetained=(lease:Scope.Closeable)=>Effect.suspend(()=>{
+    const close=Scope.close(lease,Exit.void)
+    if(owner.state._tag==="Closed")return close
+    // Eviction must not queue a different public read behind a retired
+    // value's disposal. The read owner still joins that disposal on close.
+    return close.pipe(
+      Effect.ignoreCause({log:"Unhandled",message:"Unhandled error retiring public read"}),
+      Effect.forkIn(owner,{startImmediately:true,uninterruptible:true}),Effect.asVoid)
+  })
   const cache = yield* ScopedCache.makeWith({
     // LRU eviction releases retained data, not a caller's active read. Keep
     // acquisition alive through its result; then let the cache entry dispose
@@ -32,7 +41,7 @@ export const makePublicRead = <Key, A, E, R>(
     lookup:(key:Key)=>Effect.flatMap(Effect.scope,entry=>Effect.acquireUseRelease(
       Scope.fork(owner),
       lease=>Effect.flatMap(Effect.forkIn(Scope.provide(RcMap.get(reads,key),lease),lease,{startImmediately:true}),Fiber.join),
-      (lease,exit)=>Exit.isSuccess(exit)?Scope.addFinalizer(entry,Scope.close(lease,Exit.void)):Scope.close(lease,exit)
+      (lease,exit)=>Exit.isSuccess(exit)?Scope.addFinalizer(entry,releaseRetained(lease)):Scope.close(lease,exit)
     )),
     capacity,
     timeToLive: exit => Exit.isSuccess(exit) ? freshness : Duration.zero
@@ -42,7 +51,11 @@ export const makePublicRead = <Key, A, E, R>(
     // Evicted borrowers still receive its exit and close their own leases.
     return RcMap.invalidate(reads,key).pipe(Effect.andThen(ScopedCache.invalidate(cache,key)))
   }
-  const read = (key: Key) => ScopedCache.get(cache, key)
+  // The cache's finalizer can be waiting behind other owner cleanup. The
+  // owner, not the cache's still-open index, determines whether admission
+  // and delivery are live (including Effects prepared before shutdown).
+  const read = (key: Key) => Effect.suspend(()=>owner.state._tag==="Closed"?Effect.interrupt:
+    ScopedCache.get(cache,key).pipe(Effect.flatMap(value=>owner.state._tag==="Closed"?Effect.interrupt:Effect.succeed(value))))
   return { read, warm: (key: Key) => read(key).pipe(Effect.ignore) }
 })
 

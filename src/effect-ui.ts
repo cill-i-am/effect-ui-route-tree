@@ -3,7 +3,7 @@ import {isTargetList,makeReceiptController,type ReceiptController,type ReceiptRe
 import type {AwaitVisit} from "./visit.js"
 export type {VisitOutcome} from "./visit.js"
 export type {RefreshReceipt} from "./receipt.js"
-import { Router } from "@effect/ui"
+import { Router, type Route } from "@effect/ui"
 import { Deferred, Effect, type Duration, Option, Random, type Scope, Stream } from "effect"
 import { resolveLifecycle, type Boundary, type RouteRequest, type RouteChoice, type SelectedServices, type RouteSelector, type Snapshot } from "./core.js"
 
@@ -72,11 +72,21 @@ interface StampSink<L> {
  record:(value:SectionOutcome<L>,seq:number,attempt:number)=>void
 }
 
+function nativeSubset(section:Route.AnyUnion,host:Route.AnyUnion):object|undefined{
+ // Native subsets share the base setter and reuse the original definitions.
+ // A separately built codec can intentionally reinterpret the same URL.
+ if(section.setBase!==host.setBase||!("routes" in section)||!("routes" in host))return
+ const own=section.routes,native=host.routes
+ if(!own||typeof own!=="object"||!native||typeof native!=="object")return
+ if(Object.keys(own).every(tag=>Object.hasOwn(native,tag)&&Reflect.get(own,tag)===Reflect.get(native,tag)))return own
+}
+
 function sectionSource<U extends Router.Routes,R,R2>(
  routes:U, select:RouteSelector<U["Type"],R>, options:ObserveOptions<R2>, stamps?:StampSink<U["Type"]>, receipts?:ReceiptController
 ):Stream.Stream<SectionOutcome<U["Type"]>,never,Router.Router|R|R2> {
  return Stream.unwrap(Effect.gen(function*(){
   const router=yield* Router.Router
+  const subset=routes===router.routes?undefined:nativeSubset(routes,router.routes)
   const port=receipts?yield* receipts.connect(()=>router.location().seq):undefined
   let hops=0
   let expectedSequence:number|undefined
@@ -140,9 +150,11 @@ function sectionSource<U extends Router.Routes,R,R2>(
     invalid=issued.segment
    }
    issued=undefined
-   // Match native Router.currentRoute/subscription: the host already decoded
-   // its own route. A separate union can use different schemas for the same tag.
-   const version=++attempt,parsed=routes===router.routes?Option.some(location.route):routes.parse(location.url)
+   // A subset observes the host winner, including literal-sibling precedence.
+   // It must not promote a different match by rerunning its smaller table.
+   const version=++attempt
+   const parsed=routes===router.routes||subset&&Object.hasOwn(subset,location.route._tag)
+    ?Option.some(location.route):subset?Option.none():routes.parse(location.url)
    port?.begin(location.seq,version,receipt);stamps?.begin(location.seq,version)
    // An accepted refresh can supersede a redirect without changing native history.
    if(pendingDispatch){

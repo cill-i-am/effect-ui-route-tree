@@ -1,4 +1,4 @@
-import { ScopedCache, Duration, Effect, Exit, Fiber, Queue, Scope, Stream } from "effect"
+import { Cause, ScopedCache, Duration, Effect, Exit, Fiber, Queue, RcMap, Scope, Stream } from "effect"
 
 /**
  * Share only public, idempotent reads. Keys must include every input affecting
@@ -15,18 +15,33 @@ export const makePublicRead = <Key, A, E, R>(
     throw new RangeError("Expected finite freshness and a positive integer capacity")
   }
   const owner=yield* Effect.scope
+  // An evicted entry can still have an active reader. A replacement entry
+  // for the same key borrows that lookup instead of starting another one.
+  const reads=yield* RcMap.make({
+    lookup:(key:Key)=>Effect.gen(function*(){
+      const flight=yield* Effect.scope
+      return yield* Effect.suspend(()=>lookup(key)).pipe(Effect.onError(cause=>
+        flight.state._tag==="Closed"||Cause.hasInterrupts(cause)?Effect.void:detachFailedLookup(key)
+      ))
+    })
+  })
   const cache = yield* ScopedCache.makeWith({
     // LRU eviction releases retained data, not a caller's active read. Keep
     // acquisition alive through its result; then let the cache entry dispose
     // its resources (immediately if evicted). Owner shutdown still interrupts IO.
     lookup:(key:Key)=>Effect.flatMap(Effect.scope,entry=>Effect.acquireUseRelease(
       Scope.fork(owner),
-      lease=>Effect.flatMap(Effect.forkIn(Scope.provide(lookup(key),lease),lease,{startImmediately:true}),Fiber.join),
+      lease=>Effect.flatMap(Effect.forkIn(Scope.provide(RcMap.get(reads,key),lease),lease,{startImmediately:true}),Fiber.join),
       (lease,exit)=>Exit.isSuccess(exit)?Scope.addFinalizer(entry,Scope.close(lease,Exit.void)):Scope.close(lease,exit)
     )),
     capacity,
     timeToLive: exit => Exit.isSuccess(exit) ? freshness : Duration.zero
   })
+  function detachFailedLookup(key:Key):Effect.Effect<void>{
+    // Drop both indexes before RcMap wakes borrowers of the failed lookup.
+    // Evicted borrowers still receive its exit and close their own leases.
+    return RcMap.invalidate(reads,key).pipe(Effect.andThen(ScopedCache.invalidate(cache,key)))
+  }
   const read = (key: Key) => ScopedCache.get(cache, key)
   return { read, warm: (key: Key) => read(key).pipe(Effect.ignore) }
 })

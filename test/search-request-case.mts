@@ -2,8 +2,9 @@ import {Route,Router} from "@effect/ui"
 import {Cause,Deferred,Effect,Exit,Fiber,Queue,Schema,SchemaGetter,Stream} from "effect"
 import {data,define,type Snapshot} from "effect-ui-route-tree"
 import {observe} from "effect-ui-route-tree/effect-ui"
+import {makePublicRead} from "effect-ui-route-tree/intent"
 
-type Mode="request"|"direct"|"view-in-key"
+type Mode="request"|"direct"|"view-in-key"|"public-fresh"|"public-default"
 type Case<U extends Router.Routes>={
  routes:U;initial:string;held:string;depart:string
  initialKey:string;heldKey:string;departKey:string
@@ -17,7 +18,7 @@ export function exercise<U extends Router.Routes>(fixture:Case<U>,mode:Mode){
  return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
   const router=yield* Router.Router,events=yield* Queue.unbounded<Snapshot<U["Type"]>>()
   const started=yield* Queue.unbounded<string>(),permit=yield* Deferred.make<void>(),departPermit=yield* Deferred.make<void>()
-  const starts:string[]=[],cancels:string[]=[],owners:string[]=[],generations=new Map<string,number>()
+  const starts:string[]=[],cancels:string[]=[],owners:string[]=[],admissions:string[]=[],generations=new Map<string,number>()
   const read=(key:string)=>Effect.gen(function*(){
    starts.push(key);const generation=(generations.get(key)??0)+1;generations.set(key,generation)
    yield* Queue.offer(started,key)
@@ -27,9 +28,19 @@ export function exercise<U extends Router.Routes>(fixture:Case<U>,mode:Mode){
   }).pipe(Effect.onExit(exit=>Effect.sync(()=>{
    if(Exit.isFailure(exit)&&Cause.hasInterrupts(exit.cause))cancels.push(key)
   })))
-  const d=define<U["Type"]>(),owner=d.fromDeps(undefined,"owner",{deps:fixture.owner,load:key=>Effect.sync(()=>{owners.push(key);return key})})
+  const cached=mode==="public-fresh"||mode==="public-default"
+  const d=define<U["Type"]>(),owner=d.fromDeps(undefined,"owner",{
+   deps:fixture.owner,
+   load:key=>Effect.gen(function*(){
+    owners.push(key)
+    // This is a public, immutable fixture read, not session data or admission.
+    // The cache belongs to the retained owner, not to the result's view scope.
+    return cached?yield* makePublicRead(read,{capacity:8,...(mode==="public-fresh"&&{freshFor:"1 minute"})}):undefined
+   }),
+   ...(cached&&{beforeLoad:(route:U["Type"])=>Effect.sync(()=>{admissions.push(fixture.key(route))})})
+  })
   const deps=(r:U["Type"])=>({key:fixture.key(r),view:mode==="view-in-key"?fixture.panel(r):null})
-  const request=d.fromDeps(owner,"request",{deps,load:input=>read(input.key).pipe(Effect.forkScoped({startImmediately:true}))})
+  const request=d.fromDeps(owner,"request",{deps,load:(input,publicRead)=>(publicRead?.read(input.key)??read(input.key)).pipe(Effect.forkScoped({startImmediately:true}))})
   const result=d.child(request,"result",()=>"",(_,fiber)=>Fiber.join(fiber))
   const direct=d.fromDeps(owner,"direct",{deps,load:input=>read(input.key)})
   const selected=mode==="direct"?direct:result
@@ -52,7 +63,8 @@ export function exercise<U extends Router.Routes>(fixture:Case<U>,mode:Mode){
   yield* router.back
   const restored=yield* next("Ready",fixture.heldKey,"full")
   yield* Deferred.succeed(departPermit,undefined)
-  return {initial:data(initial,selected),sameKey,starts,cancels,owners,restored:data(restored,selected),url:router.location().url}
+  return {initial:data(initial,selected),sameKey,starts,cancels,owners,restored:data(restored,selected),url:router.location().url,
+   ...(cached&&{admissions})}
  })).pipe(Effect.provide(Router.memory({routes:fixture.routes,url:fixture.initial})),Effect.timeout("3 seconds")))
 }
 

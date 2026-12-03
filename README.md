@@ -220,6 +220,18 @@ In an application, a stale confirmation should close the prompt without discardi
 
 Effect UI also offers the `Router.blocked(key)` subscription for component models. These blocks are not a save operation or a guarantee against browser document closure. Test browser history and unload behavior separately from this memory-router example.
 
+## Reuse settled public reads across search history
+
+If Back crosses a `fromDeps` data key, the router normally acquires that child again. For a public, idempotent read whose data may be reused within a finite freshness window, acquire `makePublicRead` from `effect-ui-route-tree/intent` in the retained parent segment's scope:
+
+```ts
+const publicRead = yield* makePublicRead(readPublic, { capacity: 8, freshFor: "1 minute" })
+```
+
+Pass the handle to the child loader and call `publicRead.read(key)` after admission. The key must include every input that affects the result, such as the decoded resource ID, revision, or locale. A settled result can be reused on Back only while it is fresh, not evicted, and its cache owner remains live. Leaving the parent closes that owner's cache. With no `freshFor` option, completed reads are not retained.
+
+Keep admission checks on the live route. Do not cache session data, permission decisions, redirects, writes, or results whose meaning depends on the navigation itself. A cached public result cannot authorize access. See the [typed search-request fixture](test/search-request-case.mts) in the source repository for same-owner and cross-owner examples.
+
 See **AGENTS.md** for the public entry points and browser-check command. The example and its verification source are in `examples/project-desk/` in the source distribution.
 
 For version PRs and reviewed npm releases, see [Maintaining the package](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/MAINTAINING.md).

@@ -107,3 +107,68 @@ test("disconnect joins nested cleanup before releasing that request's borrowed p
   yield* Fiber.join(cancellation)
   assert.deepEqual(closed, ["B", "child:A", "A"])
 })))
+
+const closeDuringAcquire = (nested = false, skipClose = false) => run(Effect.gen(function* () {
+  const lifecycle = [], live = new Set(), acquired = yield* Queue.unbounded(), permit = yield* Deferred.make()
+  const tree = define()
+  const parent = tree.root("owner", r => r.owner, r => Effect.acquireRelease(
+    Effect.sync(() => { lifecycle.push("open:" + r.owner); live.add(r.owner); return r.owner }),
+    id => Effect.sync(() => { lifecycle.push("close:" + id); live.delete(id) })
+  ))
+  const middle = tree.child(parent, "middle", r => r.record, (r, owner) => Effect.acquireRelease(
+    Effect.sync(() => { lifecycle.push("middle+" + owner); return owner + "/" + r.record }),
+    () => Effect.sync(() => lifecycle.push("middle-" + owner))
+  ))
+  const child = tree.child(nested ? middle : parent, "child", r => r.record, (r, value) => Effect.gen(function* () {
+    yield* Effect.addFinalizer(() => Effect.sync(() => lifecycle.push("child-" + r.owner)))
+    yield* Queue.offer(acquired, r.owner)
+    if (r.owner === "A") yield* Deferred.await(permit)
+    assert.ok(live.has(r.owner), "borrowed parent must still be live")
+    return value
+  }))
+  const host = yield* Effect.scope, scopeA = yield* Scope.fork(host), scopeB = yield* Scope.fork(host)
+  const request = (owner, scope) => Scope.provide(acquireRouteResult({owner, record:"same"}, () => child, timeout), scope)
+  const a = yield* request("A", scopeA).pipe(Effect.forkScoped({startImmediately:true}))
+  assert.equal(yield* Queue.take(acquired), "A")
+  const b = yield* request("B", scopeB).pipe(Effect.forkScoped({startImmediately:true}))
+  assert.equal(yield* Queue.take(acquired), "B")
+  const resultB = yield* Fiber.join(b)
+  assert.equal(resultB._tag, "Ready")
+  assert.equal(data(resultB.snapshot, child), nested ? "B/same" : "B")
+  // The acquisition fiber stays hosted by the outer scope; close only the
+  // supplied request scope, without explicitly interrupting the caller.
+  if (!skipClose) yield* Scope.close(scopeA, Exit.void)
+  yield* Deferred.succeed(permit, undefined)
+  const resultA = yield* Fiber.await(a)
+  if (skipClose) return Exit.isSuccess(resultA) ? resultA.value._tag : "Interrupted"
+  assert.ok(Exit.isFailure(resultA), "canceled acquisition must not return a result")
+  assert.deepEqual([...live], ["B"])
+  const retryScope = yield* Scope.fork(host)
+  const retry = yield* request("A", retryScope)
+  assert.equal(retry._tag, "Ready")
+  assert.equal(data(retry.snapshot, child), nested ? "A/same" : "A")
+  assert.deepEqual([...live].sort(), ["A", "B"])
+  yield* Scope.close(retryScope, Exit.void)
+  assert.deepEqual([...live], ["B"])
+  yield* Scope.close(scopeB, Exit.void)
+  assert.deepEqual([...live], [])
+  return lifecycle
+}))
+
+test("closing the supplied request scope while acquire is pending allows an independent fresh retry", async () => {
+  assert.deepEqual(await closeDuringAcquire(), [
+    "open:A", "open:B", "child-A", "close:A",
+    "open:A", "child-A", "close:A", "child-B", "close:B"
+  ])
+})
+
+test("holdout: explicit scope closure drains a three-level branch before retry", async () => {
+  assert.deepEqual(await closeDuringAcquire(true), [
+    "open:A", "middle+A", "open:B", "middle+B", "child-A", "middle-A", "close:A",
+    "open:A", "middle+A", "child-A", "middle-A", "close:A", "child-B", "middle-B", "close:B"
+  ])
+})
+
+test("negative: omitting request scope closure allows the pending result to become Ready", async () => {
+  assert.equal(await closeDuringAcquire(false, true), "Ready")
+})

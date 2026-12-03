@@ -304,6 +304,8 @@ The edition provider's guard and Layer can read `ProjectSource`. Its own `Editio
 
 On the server, decode the location at the host boundary, then select the route tree using `effect-ui-route-tree/server`. Use `withRouteResult` when you finish rendering inside its callback. For a response body that reads a route resource later, use `acquireRouteResult` in a fresh request scope that stays open until the host finishes or cancels that body. Do not return a lazy stream from `withRouteResult` or from a scope that ends before the body is consumed.
 
+Closing the supplied request scope also cancels an in-progress acquisition; retry with a new request scope.
+
 This standalone example uses an in-process stream to demonstrate both lifetimes. Save it as `server.mts` and run `node server.mts`:
 
 ```ts

@@ -104,7 +104,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
   }
   type Member={readonly id:string}
   let selected:{readonly seq:number;readonly branch:readonly Member[]}|undefined
-  let carry:{readonly seq:number;readonly members:Set<Member>}|undefined
+  let carry:{readonly seq:number;readonly members:Set<Member>;receipt?:{request:ReceiptRequest;member:Member}}|undefined
   let attempt=0,matchedSeq:number|undefined
   let issued:{readonly id:string;readonly segment:string;readonly seq:number}|undefined
   const native=router.changes.pipe(Stream.map(location=>{
@@ -134,13 +134,12 @@ function sectionSource<U extends Router.Routes,R,R2>(
     const member=selected?.branch.find(typeof command==="string"?n=>n.id===command:n=>command.includes(n.id))
     if(!member){port?.finish(receipt,"Rejected");return Option.none()}
     if(selected!.seq!==location.seq){
-     // Awaited commands bind to a known selected visit, never to an unseen future tree.
-     if(receipt){port?.finish(receipt,"Rejected");return Option.none()}
      // Native history has committed, but its Stream may not have delivered the
      // selection. Only prior members can possibly be retained. Coalesce these
      // references for this exact native sequence; all new members already load.
      if(carry?.seq!==location.seq)carry={seq:location.seq,members:new Set()}
-     carry.members.add(member)
+     if(receipt)carry.receipt={request:receipt,member}
+     else carry.members.add(member)
      return Option.none()
     }
     invalid=member.id
@@ -162,6 +161,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
     Deferred.doneUnsafe(pendingDispatch,Effect.void)
    }
    if(Option.isNone(parsed)){
+    if(carry?.seq===location.seq)port?.finish(carry.receipt?.request,"Rejected")
     matchedSeq=undefined;selected=undefined;carry=undefined
     return Option.some({outside:{exit:{_tag:"Outside",location},seq:location.seq,attempt:version}})
    }
@@ -173,10 +173,21 @@ function sectionSource<U extends Router.Routes,R,R2>(
    options.revalidate===undefined&&!port?undefined:(input,branch)=>{
     if(input.attempt!==attempt)return undefined
     selected={seq:input.seq,branch}
-    const waiting=carry;carry=undefined
+    const waiting=carry
+    if(!waiting||waiting.seq>input.seq)return undefined
+    carry=undefined
+    if(waiting.seq!==input.seq)return undefined
     // Compare definitions, never identically named independent trees. The core
     // still checks dependency keys and re-runs the destination's full admission.
-    return waiting?.seq===input.seq?branch.find(n=>waiting.members.has(n))?.id:undefined
+    const held=waiting.receipt
+    if(held&&port?.owns(held.request)){
+     if(input.seq!==router.location().seq)port.finish(held.request,"Abandoned")
+     else if(branch.includes(held.member)){
+      port.bindAttempt(held.request,input.attempt)
+      waiting.members.add(held.member)
+     }else port.finish(held.request,"Rejected")
+    }
+    return branch.find(n=>waiting.members.has(n))?.id
    }).pipe(
    Stream.mapEffect(delivery=>Effect.gen(function*():Effect.fn.Return<Option.Option<SectionOutcome<L>>>{
     if(delivery.seq!==router.location().seq||delivery.attempt!==attempt)return Option.none()

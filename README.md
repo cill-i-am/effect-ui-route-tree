@@ -493,6 +493,8 @@ const publicRead = yield* makePublicRead(readPublic, { capacity: 8, freshFor: "1
 
 Pass the handle to the child loader and call `publicRead.read(key)` after admission. The key must include every input that affects the result, such as the decoded resource ID, revision, or locale. A settled result can be reused on Back only while it is fresh, not evicted, and its cache owner remains live. Leaving the parent closes that owner's cache. With no `freshFor` option, completed reads are not retained.
 
+For a public preview badge or other optional display, `publicRead.readCached(key)` returns `Option.some(value)` only for an already-settled retained success, and `Option.none()` for a missing, pending, expired, evicted, or failed entry. It neither starts nor joins a lookup. Like a normal cache read, inspecting a present entry updates recency. A closed owner interrupts the inspection, including an Effect prepared before closure. This is a cache observation, not a navigation result or a record of whether a particular intent ran. `warm(key)` remains best-effort; use `read(key)` when you need the typed read outcome.
+
 Keep admission checks on the live route. Do not cache session data, permission decisions, redirects, writes, or results whose meaning depends on the navigation itself. A cached public result cannot authorize access. See the [typed search-request fixture](test/search-request-case.mts) in the source repository for same-owner and cross-owner examples.
 
 See **AGENTS.md** for the public entry points and browser-check command. The example and its verification source are in `examples/project-desk/` in the source distribution.

@@ -190,6 +190,35 @@ console.log(JSON.stringify(documents))
 
 For project 41, the section link has `aria-current="location"`, and only the selected edition has `aria-current="page"`. For project 42, neither of project 41's edition links is current. Keep the two navigation groups separately labeled, and do not mark multiple links current within the same group. In a live view, use the observed decoded snapshot location. Decide which declared search fields define an exact destination; presentation-only search may need a narrower comparison than the full printed route. This example verifies markup, not physical browser actions.
 
+### Carry selected search fields between routes
+
+When a list and a detail share a filter, build the destination from the decoded source and explicitly copy only that filter. Require the destination's record identity separately. Avoid spreading the whole source search object, which can retain an old edition or draft. Use a Schema decoding default for each value that can be omitted from a canonical URL.
+
+```ts
+import {Route} from "@effect/ui"
+import {Effect, Schema} from "effect"
+
+const filter = Schema.Literals(["all", "open"]).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed("all" as const))
+)
+const routes = Route.union({
+  List: Route.make("/project/:id/list", {
+    params: {id: Schema.Int}, search: {filter, edition: Schema.Int}
+  }),
+  Report: Route.make("/project/:id/report/:record", {
+    params: {id: Schema.Int, record: Schema.String}, search: {filter, edition: Schema.Int}
+  })
+})
+const toReport = (source: typeof routes.cases.List.Type, record: string, edition: number) =>
+  routes.Report({params: {id: source.params.id, record}, search: {filter: source.search.filter, edition}})
+const list = routes.List({params: {id: 7}, search: {filter: "open", edition: 9}})
+console.log(routes.print(toReport(list, "A", 2)))
+```
+
+The destination is `/project/7/report/A?filter=open&edition=2`. If the filter is `all`, the native printer omits it and decoding restores `all`. Push the typed destination once; Back restores the source URL. Keep `edition` required so missing or malformed record identity cannot silently select another edition.
+
+The [runnable search retention example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/search-retention-case.mts) checks both defaults and history with a nested report and a Unicode archive. In a Git checkout, after `npm ci` and `npm run build`, run `node test/search-retention-case.mts`.
+
 ## Provide a route-owned service
 
 Use `define().provide` when a parent owns a service, such as a scoped project client, that its child loaders need. Supply an Effect `Layer` through `layer`. The router builds it after admission, using the parent's decoded dependency key, and releases it when the parent leaves or reloads. Children use the service directly; it is not view data passed from `data(snapshot, parent)`.

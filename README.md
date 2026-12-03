@@ -294,6 +294,24 @@ console.log(JSON.stringify(output))
 
 Expect `buffered` to be `"Report A"`, `streamed` to be `["Report B"]`, and `releases` to be `["A", "B"]`. In an HTTP adapter, let the host own the response body and its cancellation scope instead of collecting the stream as above. The timeout bounds route readiness, not response delivery. This API does not perform browser hydration or own transport cancellation.
 
+## Reuse a buffered public DTO on the first visit
+
+For a versioned, immutable public record, you can avoid repeating its physical read after a buffered server render. Inside `withRouteResult`, project the record to a schema-backed public DTO. Include the exact decoded route's printed identity and the DTO's complete data key in the component props. Render with `HtmlServer.renderToHtml(..., { includeProps: true })`; the server route scope still closes when the callback finishes.
+
+At the client boundary, decode the buffered state with the component's props schema using `HtmlHydrate.decodeProps`. Compare the printed identity and complete data key with the live decoded route. If both match, keep the public DTO for one read on that initial native visit. Discard it on a mismatched URL, key, or visit sequence. Inside the fresh route loader, consume it once or execute the normal read. Always run the client's loaders, admission checks, and resource acquisition; only the immutable public data read is reused.
+
+The [runnable cookbook](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/public-dto-case.mts) uses only public exports and two independent route schemas. In a fresh Git checkout, run `npm ci` to install the pinned dependencies. Then run:
+
+```sh
+npm run build
+node test/public-dto-case.mts
+node --test test/public-dto.test.mjs
+```
+
+On the exact route, the first client acquisition performs no additional public read. A different project or decoded language reads fresh. Later visits also read fresh; the one-shot handoff has been consumed. The fixture rejects a malformed DTO, rejects mismatched route and data identities, and verifies that a copied server frame cannot claim client ownership.
+
+This is buffered HTML rendering and props decoding, not DOM hydration or restoration of route scopes. Never serialize route frames, leases, service handles, session data, or admission results. The native Effect UI Query hydration path is separate. Apply the same public-data freshness policy you use for any other cache; this recipe assumes immutable data identified by a complete versioned key.
+
 ## Recover a failed nested loader
 
 When a child loader fails, the admitted parent can continue rendering. Subscribe to `shareRefreshableSection(...).changes` for the current snapshot. A `Matched` snapshot with a `Failed` boundary contains the failure's owning segment, its typed issue, and a one-use `retry` ticket. Pass the ticket itself to `section.refresh`, not the issue, ticket ID or entire branch. This retries the failing segment and its descendants without unnecessarily restarting the parent.

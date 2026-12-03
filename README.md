@@ -364,6 +364,8 @@ While blocked, `editorReads` is `1`, `editorReleases` and `reviewReads` are `0`.
 
 In an application, a stale confirmation should close the prompt without discarding the newer edit. Release only your editor's block. If the reissued navigation returns `blocked`, another owner can still be active; there is no force option. Check that the navigation committed a different sequence before calling `awaitVisit`. A `Ready` receipt for the unchanged editor would not mean the review opened. `awaitVisit` does not start navigation, and its deadline does not cancel the destination's loader.
 
+While a save is pending, keep the captured proposal and edit revision separate from later navigation attempts. The native `router.back` and `router.forward` commands respect an active block, but host history traversal has a different rule: Effect UI allows a quiet Back or Forward to the same route tag and pathname, even when search changes. If a decoded search field identifies the edited record, the editor can change despite the block. Retire only the outgoing editor's dirty scope, and check its visit sequence and revision again before resuming the saved proposal. Returning to the original editor with Forward does not restore the old visit sequence. The [in-process blocker fixture](test/pending-block-case.mts) exercises both forms of traversal and a deliberately stale save.
+
 Effect UI also offers the `Router.blocked(key)` subscription for component models. These blocks are not a save operation or a guarantee against browser document closure. Test browser history and unload behavior separately from this memory-router example.
 
 ## Reuse settled public reads across search history

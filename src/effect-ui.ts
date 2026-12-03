@@ -89,7 +89,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
   const subset=routes===router.routes?undefined:nativeSubset(routes,router.routes)
   const port=receipts?yield* receipts.connect(()=>router.location().seq):undefined
   let hops=0
-  let expectedSequence:number|undefined
+  let expectedReplacement:{readonly seq:number;readonly url:string}|undefined
   let pendingDispatch:Deferred.Deferred<void>|undefined
   type L=U["Type"]
   type Outside=Extract<SectionOutcome<L>,{_tag:"Outside"}>
@@ -122,8 +122,9 @@ function sectionSource<U extends Router.Routes,R,R2>(
     // edit). Preserve admitted data and suppress exact Outside echoes, but
     // publish a different Outside location even at the same sequence.
     if(matchedSeq===location.seq||outsideLocation===location)return Option.none()
-    if(expectedSequence!==location.seq)hops=0
-    expectedSequence=undefined
+    if(expectedReplacement?.seq!==location.seq||location.action!=="replace"||
+     expectedReplacement.url!==router.routes.print(location.route))hops=0
+    expectedReplacement=undefined
    }
    let invalid:string|undefined
    if(typeof command==="string"||isTargetList(command)){
@@ -158,7 +159,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
    port?.begin(location.seq,version,receipt);stamps?.begin(location.seq,version)
    // An accepted refresh can supersede a redirect without changing native history.
    if(pendingDispatch){
-    if(command!==undefined){hops=0;expectedSequence=undefined}
+    if(command!==undefined){hops=0;expectedReplacement=undefined}
     Deferred.doneUnsafe(pendingDispatch,Effect.void)
    }
    if(Option.isNone(parsed)){
@@ -200,11 +201,12 @@ function sectionSource<U extends Router.Routes,R,R2>(
      const to=issue.to,host=router.routes
      const local=host.base()==="#"?to.startsWith("#")&&isLocalRedirect(to.slice(1)):isLocalRedirect(to)
      const target=local?host.parse(to):Option.none()
-     if(Option.isNone(target)||host.print(target.value)===host.print(router.location().route)||++hops>8){
+     const targetUrl=Option.map(target,route=>host.print(route))
+     if(Option.isNone(targetUrl)||targetUrl.value===host.print(router.location().route)||++hops>8){
       issue=unavailable("Invalid or looping route redirect.")
      }else{
       const sequence=router.location().seq
-      expectedSequence=sequence+1
+      expectedReplacement={seq:sequence+1,url:targetUrl.value}
       const superseded=Deferred.makeUnsafe<void>()
       pendingDispatch=superseded
       // The host can suspend before writing the replacement. Release that
@@ -220,7 +222,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
       const result=yield* Effect.raceAllFirst([dispatch,locationAdvanced,Deferred.await(superseded)]).pipe(
        Effect.ensuring(Effect.sync(()=>{if(pendingDispatch===superseded)pendingDispatch=undefined})))
       if(result===undefined||router.location().seq!==sequence||delivery.attempt!==attempt)return Option.none()
-      expectedSequence=undefined
+      expectedReplacement=undefined
       issue=unavailable(result==="blocked"?"Route redirect was blocked.":"Route redirect did not change location.")
      }
     }

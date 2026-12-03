@@ -109,3 +109,44 @@ export const archive={routes:archives,initial:"/archive/%C3%89t%C3%A9/7",warmHre
  detail:(r:Archive)=>r._tag==="Detail"?{owner:`${r.params.shelf}:${r.params.edition}`,selection:r.search.lang}:undefined,
  issue:notFound("Public event missing")
 } satisfies Fixture<typeof archives>
+
+export function competing<U extends Router.Routes>(fixture:Fixture<U>,healthy:Key,wrongOwner=false){
+ return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+  const router=yield* Router.Router,events=yield* Queue.unbounded<ObservedSnapshot<U["Type"]>>()
+  const started=yield* Deferred.make<void>(),release=yield* Deferred.make<void>()
+  const reads:string[]=[],guards:string[]=[],owners:string[]=[],retired:string[]=[],disposed:string[]=[]
+  const d=define<U["Type"]>()
+  const parent=d.fromDeps(undefined,"owner",{deps:r=>wrongOwner?"shared":fixture.owner(r),load:owner=>Effect.gen(function*(){
+   owners.push(owner)
+   yield* Effect.addFinalizer(()=>Effect.sync(()=>retired.push(owner)))
+   return yield* makePublicRead((key:Key)=>Effect.gen(function*(){
+    const id=label(key)
+    reads.push(id)
+    yield* Effect.addFinalizer(()=>Effect.sync(()=>disposed.push(id)))
+    if(id===fixture.firstKey){
+     yield* Deferred.succeed(started,undefined)
+     yield* Deferred.await(release)
+     return yield* Effect.fail(fixture.issue)
+    }
+    return id
+   }),{freshFor:"1 minute"})
+  })})
+  const keyOf=(r:U["Type"])=>{const key=fixture.detail(r);if(!key)throw Error("Expected detail");return key}
+  const child=d.fromDeps(parent,"detail",{deps:keyOf,beforeLoad:r=>Effect.sync(()=>guards.push(label(keyOf(r)))),load:(key,cache)=>cache.read(key)})
+  const section=yield* shareRefreshableSection(fixture.routes,r=>fixture.detail(r)?child:parent)
+  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Matched"&&e.snapshot.boundary._tag!=="Pending"),
+   Stream.runForEach(e=>e._tag==="Matched"?Queue.offer(events,e.snapshot):Effect.void),Effect.forkScoped({startImmediately:true}))
+  const list=yield* Queue.take(events),cache=data(list,parent),target=fixture.routes.parse(fixture.warmHref)
+  if(!cache||Option.isNone(target))throw Error("Missing typed owner")
+  const a=yield* cache.warm(keyOf(target.value)).pipe(Effect.forkScoped({startImmediately:true}))
+  yield* Deferred.await(started)
+  const b=yield* cache.warm(healthy).pipe(Effect.forkScoped({startImmediately:true}))
+  yield* Fiber.join(b)
+  yield* Deferred.succeed(release,undefined)
+  yield* Fiber.join(a)
+  const before={guards:[...guards],failed:yield* cache.readCached(keyOf(target.value)),healthy:yield* cache.readCached(healthy),seq:router.location().seq}
+  yield* router.navigate(fixture.otherHref)
+  const next=yield* Queue.take(events)
+  return {before,reads,guards,owners,retired:[...retired],disposed:[...disposed],next:data(next,child),boundary:next.boundary._tag}
+ })).pipe(Effect.provide(Router.memory({routes:fixture.routes,url:fixture.initial})),Effect.timeout("3 seconds")))
+}

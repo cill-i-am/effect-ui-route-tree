@@ -1,6 +1,22 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {crossPath,samePage,pathIdentity} from "./pending-block-case.mts"
+import {crossPath,samePage,pathIdentity,leaveBack} from "./pending-block-case.mts"
+
+const leaveExpected = (first,second) => ({
+ from:1,outcome:"navigated",committed:2,entries:[first,second,"/"],back:"navigated",
+ final:second,finalSeq:3,pops:[[second,3]]
+})
+test("app-owned Back after a push completes preserves typed search history",async()=>{
+ assert.deepEqual(await leaveBack(),leaveExpected("/edit?page=1","/edit?page=2"))
+})
+test("holdout: deferred Back restores the Unicode nested route",async()=>{
+ assert.deepEqual(await leaveBack(true),leaveExpected("/folders/%E6%9D%B1%E4%BA%AC/items/a","/folders/%E6%9D%B1%E4%BA%AC/items/b"))
+})
+test("negative: direct history traversal in onLeave loses the intermediate entry",async()=>{
+ const actual = await leaveBack(false,true)
+ assert.notDeepEqual(actual,leaveExpected("/edit?page=1","/edit?page=2"))
+ assert.deepEqual(actual,{from:1,outcome:"navigated",committed:2,entries:["/edit?page=1","/"],back:undefined,final:"/",finalSeq:2,pops:[["/edit?page=1",2]]})
+})
 
 test("while a save is pending, second navigation and cross-path history attempts leave the editor intact",async()=>{
  const result=await crossPath()

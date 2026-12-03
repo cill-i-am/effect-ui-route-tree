@@ -73,6 +73,52 @@ flowchart LR
 
 The complete example connects the segments to the browser with `atRoute` and `shareRefreshableSection`. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
+## Render inside a request scope
+
+On the server, decode the location at the host boundary, then select the route tree using `effect-ui-route-tree/server`. Use `withRouteResult` when you finish rendering inside its callback. For a response body that reads a route resource later, use `acquireRouteResult` in a fresh request scope that stays open until the host finishes or cancels that body. Do not return a lazy stream from `withRouteResult` or from a scope that ends before the body is consumed.
+
+This standalone example uses an in-process stream to demonstrate both lifetimes. Save it as `server.mts` and run `node server.mts`:
+
+```ts
+import { Effect, Stream } from "effect"
+import { data, define } from "effect-ui-route-tree"
+import { acquireRouteResult, withRouteResult } from "effect-ui-route-tree/server"
+
+const releases: string[] = []
+const report = define<string>().root("report", id => id, id => Effect.acquireRelease(
+  Effect.sync(() => ({ id, open: true })),
+  handle => Effect.sync(() => { handle.open = false; releases.push(handle.id) })
+))
+const render = (handle: { id: string; open: boolean }) => Effect.sync(() => {
+  if (!handle.open) throw new Error("Report handle is closed")
+  return `Report ${handle.id}`
+})
+const options = { timeout: "1 second" } as const
+
+const buffered = withRouteResult("A", () => report, options, result => {
+  if (result._tag !== "Ready") return Effect.succeed(result._tag)
+  const handle = data(result.snapshot, report)
+  if (!handle) return Effect.die(new Error("Missing report frame"))
+  return render(handle)
+})
+
+const streamed = Effect.scoped(Effect.gen(function* () {
+  const result = yield* acquireRouteResult("B", () => report, options)
+  if (result._tag !== "Ready") return yield* Effect.die(new Error(result._tag))
+  const handle = data(result.snapshot, report)
+  if (!handle) return yield* Effect.die(new Error("Missing report frame"))
+  const body = Stream.fromEffect(render(handle))
+  return yield* Stream.runCollect(body)
+}))
+
+const output = await Effect.runPromise(Effect.gen(function* () {
+  return { buffered: yield* buffered, streamed: yield* streamed, releases }
+}))
+console.log(JSON.stringify(output))
+```
+
+Expect `buffered` to be `"Report A"`, `streamed` to be `["Report B"]`, and `releases` to be `["A", "B"]`. In an HTTP adapter, let the host own the response body and its cancellation scope instead of collecting the stream as above. The timeout bounds route readiness, not response delivery. This API does not perform browser hydration or own transport cancellation.
+
 ## Recover a failed nested loader
 
 When a child loader fails, the admitted parent can continue rendering. Subscribe to `shareRefreshableSection(...).changes` for the current snapshot. A `Matched` snapshot with a `Failed` boundary contains the failure's owning segment, its typed issue, and a one-use `retry` ticket. Pass the ticket itself to `section.refresh`, not the issue, ticket ID or entire branch. This retries the failing segment and its descendants without unnecessarily restarting the parent.

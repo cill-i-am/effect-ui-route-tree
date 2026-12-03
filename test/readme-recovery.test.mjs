@@ -218,6 +218,15 @@ test("the documented server recipe keeps a borrowed handle alive through body co
  assert.match(rejected.stderr,/Report handle is closed/)
 }))
 
+test("the Web response body owns its route scope until cancel, EOF, producer failure or abort",()=>coldConsumer(({file,compile,dir})=>{
+ const path=file("webstream",readFileSync(join(root,"test","webstream-case.mts"),"utf8"))
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{opened:["A","B","C","D","E"],closed:["A","B","C","D","E"],
+  chunks:["A:1","B:1","B:2","C:1","D:1"],failure:"Error: producer failed",misuse:"Error: Closed handle"})
+}))
+
 test("the original Describe a branch recipe compiles through the consumer export map",()=>coldConsumer(({file,compile})=>{
  assertCompiles(compile,file("describe",snippet("Describe a branch")))
 }))

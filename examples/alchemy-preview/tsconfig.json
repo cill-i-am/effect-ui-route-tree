@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2023","module":"ESNext","moduleResolution":"Bundler","strict":true,"noUncheckedIndexedAccess":true,"skipLibCheck":true,"resolveJsonModule":true,"noEmit":true},"include":["entry.server.ts","vite.config.ts"]}

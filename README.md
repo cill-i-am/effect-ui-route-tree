@@ -306,6 +306,8 @@ The edition provider's guard and Layer can read `ProjectSource`. Its own `Editio
 
 On the server, decode the location at the host boundary, then select the route tree using `effect-ui-route-tree/server`. Use `withRouteResult` when you finish rendering inside its callback. For a response body that reads a route resource later, use `acquireRouteResult` in a fresh request scope that stays open until the host finishes or cancels that body. Do not return a lazy stream from `withRouteResult` or from a scope that ends before the body is consumed.
 
+For a separate, opt-in hosting fixture, see the [Alchemy beta.88 buffered SSR preview](https://github.com/cill-i-am/effect-ui-route-tree/tree/main/examples/alchemy-preview). It checks the generated Worker on local workerd without a deployment or changes to the default runtime dependencies.
+
 Closing the supplied request scope also cancels an in-progress acquisition; retry with a new request scope.
 
 For a buffered Node response, finish rendering the body inside `withRouteResult`, then construct the response from that detached value. Route failures are tagged result values, not Effect failures: narrow the result before reading its snapshot. A failed acquisition has already released its partial route resources when the callback runs; if rendering a fallback needs resources, give it an independent scope. The [in-process response example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/server-fallback-case.mts) demonstrates this with Node's `Response`.

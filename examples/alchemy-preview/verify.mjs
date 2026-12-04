@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect"
 
 const root=import.meta.dirname
 const source=JSON.parse(await readFile(new URL("../../package.json",import.meta.url),"utf8"))
-for(const [name,version] of [["effect-ui-route-tree",source.version],["effect","4.2.0"],["@alchemy.run/frontend-frameworks","2.0.0-beta.88"],["workerd","1.20261117.1"]]){
+for(const [name,version] of [["effect-ui-route-tree",source.version],["effect","4.2.0"],["alchemy","2.0.0-beta.88"],["@alchemy.run/frontend-frameworks","2.0.0-beta.88"],["workerd","1.20261117.1"]]){
   const manifest=JSON.parse(await readFile(new URL(`./node_modules/${name}/package.json`,import.meta.url),"utf8"))
   assert.equal(manifest.version,version,name)
 }

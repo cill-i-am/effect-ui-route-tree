@@ -1,0 +1,25 @@
+name: Opt-in Alchemy preview checks
+on:
+  pull_request:
+    paths:
+      - 'examples/alchemy-preview/**'
+      - 'examples/project-desk/public/records/41.json'
+      - '.github/workflows/alchemy-preview.yml'
+permissions:
+  contents: read
+jobs:
+  verify-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.13.1
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm run build
+      - run: npm ci --prefix examples/alchemy-preview --ignore-scripts --no-audit
+      - run: npm run install:source --prefix examples/alchemy-preview
+      - run: npm run verify --prefix examples/alchemy-preview
+      - run: git diff --exit-code -- examples/alchemy-preview/package.json examples/alchemy-preview/package-lock.json

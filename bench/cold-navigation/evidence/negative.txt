@@ -1,0 +1,16 @@
+Command: node run.mjs negative
+Exit: 1
+Node.js v26.13.1
+
+AssertionError [ERR_ASSERTION]: PHYSICAL_REQUEST_MISMATCH effect summary
++ actual - expected
+
+  [
+    '/api/reports',
+    '/api/summary',
+    '/api/workspace',
++   '/api/workspace'
+  ]
+
+The assertion occurs after the expected heading is visible and the frame mark
+is observed. Excerpt of stderr (machine-specific stack paths omitted).

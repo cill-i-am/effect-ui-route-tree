@@ -1,0 +1,3612 @@
+{
+  "protocol": 1,
+  "mode": "baseline",
+  "environment": {
+    "base": "f87bf805cb79a1f9b110b5d35f191c646d43e09d",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "chromium": "158.0.8127.108",
+    "os": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "ramBytes": 34359738368,
+    "headless": true,
+    "network": "unthrottled loopback HTTP; 20 ms programmed response delay per API request",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "sizes": {
+    "effect": {
+      "raw": 341211,
+      "gzip": 116245,
+      "brotli": 102093
+    },
+    "tanstack": {
+      "raw": 302047,
+      "gzip": 96832,
+      "brotli": 84386
+    }
+  },
+  "warmup": [
+    {
+      "pair": 1,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 267.6619999999998,
+              "finishMs": 287.77370900000005,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 289.4181669999998,
+              "finishMs": 311.515625,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 312.86741699999993,
+              "finishMs": 332.5291669999997,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 109.5,
+          "frameMs": 114.79999995231628,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 7.799999952316284,
+              "durationMs": 4.100000023841858,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 42.60000002384186,
+              "durationMs": 21,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 44.699999928474426,
+              "durationMs": 1.9000000953674316,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 64.5,
+              "durationMs": 22.799999952316284,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 87.89999997615814,
+              "durationMs": 20.399999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 64.86716699999988
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 223.88129200000003,
+              "finishMs": 246.69929200000024,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 224.14550000000008,
+              "finishMs": 246.79608400000006,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 224.21954199999982,
+              "finishMs": 247.03354200000012,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 60,
+          "frameMs": 76.5,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.9000000953674316,
+              "durationMs": 3.5999999046325684,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 33.200000047683716,
+              "durationMs": 24.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 33.300000071525574,
+              "durationMs": 24,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 33.40000009536743,
+              "durationMs": 24.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 33.90000009536743,
+              "durationMs": 0.7999999523162842,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 23.152250000000095
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 251.56358299999965,
+              "finishMs": 274.1399999999999,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 251.83024999999998,
+              "finishMs": 274.1906249999997,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 251.86320799999976,
+              "finishMs": 274.23141699999996,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 69.89999997615814,
+          "frameMs": 77.39999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.200000047683716,
+              "durationMs": 3.299999952316284,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 43,
+              "durationMs": 23.899999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 43.10000002384186,
+              "durationMs": 23.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 43.10000002384186,
+              "durationMs": 23.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 48.39999997615814,
+              "durationMs": 1.3000000715255737,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.667834000000312
+        },
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 269.9508329999999,
+              "finishMs": 291.2267909999996,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 292.85079099999984,
+              "finishMs": 314.3596249999996,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 315.8718329999997,
+              "finishMs": 338.176833,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 111.39999997615814,
+          "frameMs": 118.59999990463257,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.699999928474426,
+              "durationMs": 3.5,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 41.09999990463257,
+              "durationMs": 22.200000047683716,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.5,
+              "durationMs": 0.6999999284744263,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 64.19999992847443,
+              "durationMs": 22.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 87.09999990463257,
+              "durationMs": 23.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 68.22600000000011
+        }
+      ]
+    }
+  ],
+  "baseline": [
+    {
+      "pair": 1,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 234.71262499999966,
+              "finishMs": 254.88604199999963,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 256.64112499999965,
+              "finishMs": 277.07804199999964,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 278.58029199999964,
+              "finishMs": 301.03174999999965,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 109,
+          "frameMs": 119.20000004768372,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.100000023841858,
+              "durationMs": 3.3000000715255737,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 40.800000071525574,
+              "durationMs": 20.899999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.700000047683716,
+              "durationMs": 0.7000000476837158,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 62.700000047683716,
+              "durationMs": 21.299999952316284,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 84.70000004768372,
+              "durationMs": 23.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 66.31912499999999
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 206.64191699999992,
+              "finishMs": 228.376667,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 206.918584,
+              "finishMs": 228.43229199999996,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 206.967709,
+              "finishMs": 228.47400000000016,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 60.699999928474426,
+          "frameMs": 68.39999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.199999928474426,
+              "durationMs": 3.3000000715255737,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 35,
+              "durationMs": 23,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 35,
+              "durationMs": 23.09999990463257,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 35.09999990463257,
+              "durationMs": 23,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 35.59999990463257,
+              "durationMs": 0.8000000715255737,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 21.83208300000024
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 224.02408300000025,
+              "finishMs": 246.15300000000025,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 224.18304100000023,
+              "finishMs": 246.19504099999995,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 224.20358299999953,
+              "finishMs": 246.22616599999947,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 60.10000002384186,
+          "frameMs": 73.69999992847443,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.600000023841858,
+              "durationMs": 3.5,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 34.10000002384186,
+              "durationMs": 23.299999952316284,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 34.10000002384186,
+              "durationMs": 23.299999952316284,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 34.199999928474426,
+              "durationMs": 23.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 34.89999997615814,
+              "durationMs": 0.7999999523162842,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.20208299999922
+        },
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 194.2655420000001,
+              "finishMs": 216.53650000000016,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 218.22749999999996,
+              "finishMs": 240.91141700000026,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 242.21087500000067,
+              "finishMs": 264.5145419999999,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 109.39999997615814,
+          "frameMs": 124.89999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.899999976158142,
+              "durationMs": 3.299999952316284,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 37.199999928474426,
+              "durationMs": 23.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 37.5,
+              "durationMs": 0.6999999284744263,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 61.199999928474426,
+              "durationMs": 23.5,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 85.29999995231628,
+              "durationMs": 22.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 70.2489999999998
+        }
+      ]
+    },
+    {
+      "pair": 3,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 219.1466250000003,
+              "finishMs": 241.61483299999963,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 243.26724999999988,
+              "finishMs": 265.005666,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 266.31654100000014,
+              "finishMs": 287.7853329999998,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 108.39999997615814,
+          "frameMs": 114.20000004768372,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.299999952316284,
+              "durationMs": 3.100000023841858,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 38,
+              "durationMs": 23.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 38.200000047683716,
+              "durationMs": 0.6999999284744263,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 62,
+              "durationMs": 22.5,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 85.10000002384186,
+              "durationMs": 22.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 68.6387079999995
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 199.49483299999974,
+              "finishMs": 220.12370800000008,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 199.84320800000023,
+              "finishMs": 220.16750000000047,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 199.9109580000004,
+              "finishMs": 220.20237499999985,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 61.39999997615814,
+          "frameMs": 77.79999995231628,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.6999999284744263,
+              "durationMs": 3.3000000715255737,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 36.799999952316284,
+              "durationMs": 21.799999952316284,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 36.89999997615814,
+              "durationMs": 21.699999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 37,
+              "durationMs": 21.59999990463257,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 42.59999990463257,
+              "durationMs": 1.2000000476837158,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 20.707542000000103
+        }
+      ]
+    },
+    {
+      "pair": 4,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 205.56112499999927,
+              "finishMs": 227.11845799999992,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 205.86891699999978,
+              "finishMs": 227.21145799999977,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 205.90729199999987,
+              "finishMs": 227.2445829999997,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 73,
+          "frameMs": 93.80000007152557,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 5,
+              "durationMs": 3.9000000953674316,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 47.300000071525574,
+              "durationMs": 23,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 47.40000009536743,
+              "durationMs": 22.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 47.40000009536743,
+              "durationMs": 23,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 48,
+              "durationMs": 1,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 21.683458000000428
+        },
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 214.874417,
+              "finishMs": 236.1194999999998,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 237.91462499999943,
+              "finishMs": 259.83391699999993,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 261.2265419999994,
+              "finishMs": 282.4613329999993,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 109.40000009536743,
+          "frameMs": 115.80000007152557,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.100000023841858,
+              "durationMs": 3.100000023841858,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 39.800000071525574,
+              "durationMs": 22.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 43.40000009536743,
+              "durationMs": 0.8999999761581421,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 62.800000071525574,
+              "durationMs": 22.699999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 86.20000004768372,
+              "durationMs": 22,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 67.58691599999929
+        }
+      ]
+    },
+    {
+      "pair": 5,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 220.39499999999953,
+              "finishMs": 242.0107909999997,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 243.78437500000018,
+              "finishMs": 266.2098329999999,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 267.6315830000003,
+              "finishMs": 289.93745800000033,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 120.79999995231628,
+          "frameMs": 131,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 9.199999928474426,
+              "durationMs": 3.100000023841858,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 49.10000002384186,
+              "durationMs": 22.699999928474426,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 49.299999952316284,
+              "durationMs": 1,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 72.79999995231628,
+              "durationMs": 23.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 96.69999992847443,
+              "durationMs": 23,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 69.5424580000008
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 227.81587500000023,
+              "finishMs": 248.66949999999997,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 227.97991699999966,
+              "finishMs": 248.70733399999972,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 228.00774999999976,
+              "finishMs": 248.75387500000033,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 61.800000071525574,
+          "frameMs": 68.80000007152557,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.400000095367432,
+              "durationMs": 3.0999999046325684,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 36.800000071525574,
+              "durationMs": 22.299999952316284,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 36.90000009536743,
+              "durationMs": 22.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 37,
+              "durationMs": 22.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 42.300000071525574,
+              "durationMs": 0.8999999761581421,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 20.938000000000102
+        }
+      ]
+    },
+    {
+      "pair": 6,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 200.90149999999994,
+              "finishMs": 223.17212500000005,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 201.06987500000014,
+              "finishMs": 223.2132499999998,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 201.09749999999985,
+              "finishMs": 223.26887499999975,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 63.89999997615814,
+          "frameMs": 82.89999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.100000023841858,
+              "durationMs": 3.299999952316284,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 37.5,
+              "durationMs": 23.5,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 37.5,
+              "durationMs": 23.700000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 37.700000047683716,
+              "durationMs": 23.5,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 42.799999952316284,
+              "durationMs": 1.100000023841858,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.36737499999981
+        },
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 250.53916700000082,
+              "finishMs": 272.0874590000003,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 273.84512500000073,
+              "finishMs": 296.1755840000005,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 297.42095900000004,
+              "finishMs": 319.43045900000016,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 119.5,
+          "frameMs": 131.79999995231628,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 7.199999928474426,
+              "durationMs": 3.700000047683716,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 48.699999928474426,
+              "durationMs": 22.300000071525574,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 49,
+              "durationMs": 0.7999999523162842,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 71.89999997615814,
+              "durationMs": 23.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 95.69999992847443,
+              "durationMs": 22.700000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 68.89129199999934
+        }
+      ]
+    },
+    {
+      "pair": 7,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 262.9179589999994,
+              "finishMs": 285.6934590000001,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 287.3466669999998,
+              "finishMs": 309.67062499999975,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 311.2264589999995,
+              "finishMs": 333.9685840000002,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 125.09999990463257,
+          "frameMs": 138.69999992847443,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.899999976158142,
+              "durationMs": 3.100000023841858,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 52,
+              "durationMs": 23.699999928474426,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 52.5,
+              "durationMs": 0.5999999046325684,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 76.5,
+              "durationMs": 23.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 100.39999997615814,
+              "durationMs": 23.600000023841858,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 71.05062500000076
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 216.49091700000008,
+              "finishMs": 238.49979199999962,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 216.67212500000005,
+              "finishMs": 238.53941699999996,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 216.70016699999996,
+              "finishMs": 238.56466699999964,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 67.39999997615814,
+          "frameMs": 77.39999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 5.600000023841858,
+              "durationMs": 4.899999976158142,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 41.200000047683716,
+              "durationMs": 23.399999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 41.299999952316284,
+              "durationMs": 23.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 41.39999997615814,
+              "durationMs": 23.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 46.89999997615814,
+              "durationMs": 0.8999999761581421,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.073749999999563
+        }
+      ]
+    },
+    {
+      "pair": 8,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 215.15604200000053,
+              "finishMs": 237.60304200000064,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 215.2830840000006,
+              "finishMs": 237.64083400000072,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 215.3226250000007,
+              "finishMs": 237.66895900000054,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 73.69999992847443,
+          "frameMs": 84.19999992847443,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 16.699999928474426,
+              "durationMs": 3.399999976158142,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 47.09999990463257,
+              "durationMs": 23.700000047683716,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 47.199999928474426,
+              "durationMs": 23.600000023841858,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 47.199999928474426,
+              "durationMs": 23.700000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 47.799999952316284,
+              "durationMs": 0.6000000238418579,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.512917000000016
+        },
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 226.30558399999973,
+              "finishMs": 248.1187090000003,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 249.75837500000125,
+              "finishMs": 272.3865000000005,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 273.81137500000114,
+              "finishMs": 296.13058400000045,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 117.10000002384186,
+          "frameMs": 122.60000002384186,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 12,
+              "durationMs": 3.5,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 45.199999928474426,
+              "durationMs": 22.600000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 45.5,
+              "durationMs": 0.7999999523162842,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 68.69999992847443,
+              "durationMs": 23.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 92.60000002384186,
+              "durationMs": 23.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 69.82500000000073
+        }
+      ]
+    },
+    {
+      "pair": 9,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 196.8639579999999,
+              "finishMs": 219.0491660000007,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 220.56674999999996,
+              "finishMs": 243.04141600000003,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 244.30512500000077,
+              "finishMs": 266.56887500000084,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 118.89999997615814,
+          "frameMs": 129.5,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.5,
+              "durationMs": 3.100000023841858,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 47.10000002384186,
+              "durationMs": 23,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 47.39999997615814,
+              "durationMs": 1.100000023841858,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 71,
+              "durationMs": 23.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 94.79999995231628,
+              "durationMs": 22.90000009536743,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 69.70491700000093
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 268.45891699999993,
+              "finishMs": 290.2672080000011,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 268.6153750000012,
+              "finishMs": 290.328042000001,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 268.6320420000011,
+              "finishMs": 290.35675000000083,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 62.39999997615814,
+          "frameMs": 82.79999995231628,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.899999976158142,
+              "durationMs": 3.5,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 36.200000047683716,
+              "durationMs": 23.199999928474426,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 36.299999952316284,
+              "durationMs": 23.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 36.39999997615814,
+              "durationMs": 23.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.89999997615814,
+              "durationMs": 1.399999976158142,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 21.8978330000009
+        }
+      ]
+    },
+    {
+      "pair": 10,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 254.88037500000064,
+              "finishMs": 276.4884579999998,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 255.2470830000002,
+              "finishMs": 276.52399999999943,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 255.29308300000048,
+              "finishMs": 276.5523750000011,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 70.5,
+          "frameMs": 87.10000002384186,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.200000047683716,
+              "durationMs": 3.799999952316284,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 43.60000002384186,
+              "durationMs": 24,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 43.700000047683716,
+              "durationMs": 24,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 43.800000071525574,
+              "durationMs": 23.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 44.300000071525574,
+              "durationMs": 1.7999999523162842,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 21.67200000000048
+        },
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 250.96662500000093,
+              "finishMs": 271.6377500000017,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 273.21070900000086,
+              "finishMs": 294.69370900000104,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 296.1954170000008,
+              "finishMs": 318.47795900000165,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 110.5,
+          "frameMs": 129.70000004768372,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.799999952316284,
+              "durationMs": 3.8000000715255737,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 41,
+              "durationMs": 21.5,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.39999997615814,
+              "durationMs": 0.7000000476837158,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 63.299999952316284,
+              "durationMs": 22.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 86.10000002384186,
+              "durationMs": 23.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 67.51133400000072
+        }
+      ]
+    },
+    {
+      "pair": 11,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 227.95608299999913,
+              "finishMs": 249.10470799999894,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 250.90037499999926,
+              "finishMs": 272.35608299999876,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 273.68804199999977,
+              "finishMs": 295.96841700000004,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 110.10000002384186,
+          "frameMs": 126.10000002384186,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.799999952316284,
+              "durationMs": 3.3000000715255737,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 40.299999952316284,
+              "durationMs": 21.899999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 40.5,
+              "durationMs": 0.8999999761581421,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 63.199999928474426,
+              "durationMs": 22.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 86.10000002384186,
+              "durationMs": 23,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 68.01233400000092
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 471.0952500000003,
+              "finishMs": 493.6147920000003,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 471.3105830000004,
+              "finishMs": 493.65158300000076,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 471.39258300000074,
+              "finishMs": 493.6806250000009,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 83.29999995231628,
+          "frameMs": 101.89999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.600000023841858,
+              "durationMs": 3.6999999284744263,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 35.799999952316284,
+              "durationMs": 24.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 35.799999952316284,
+              "durationMs": 24.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 36,
+              "durationMs": 24,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 80.89999997615814,
+              "durationMs": 0.8999999761581421,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.585375000000568
+        }
+      ]
+    },
+    {
+      "pair": 12,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 347.2853749999995,
+              "finishMs": 368.8854999999985,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 347.4184159999986,
+              "finishMs": 369.01737499999945,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 347.4587079999983,
+              "finishMs": 369.067583,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 88.89999997615814,
+          "frameMs": 95.20000004768372,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 33.700000047683716,
+              "durationMs": 3.799999952316284,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 63.300000071525574,
+              "durationMs": 22.899999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 63.39999997615814,
+              "durationMs": 22.800000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 63.39999997615814,
+              "durationMs": 22.800000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 70.60000002384186,
+              "durationMs": 1,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 21.782208000000537
+        },
+        {
+          "engine": "effect",
+          "leaf": "summary",
+          "heading": "Workspace / Reports / Summary",
+          "documents": [
+            "/workspace/reports/summary"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 357.74945800000023,
+              "finishMs": 379.34320800000023,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 381.3526669999992,
+              "finishMs": 403.61104200000045,
+              "closed": false
+            },
+            {
+              "path": "/api/summary",
+              "method": "GET",
+              "startMs": 404.9835000000003,
+              "finishMs": 427.23420799999985,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 120,
+          "frameMs": 125.5,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.799999952316284,
+              "durationMs": 3,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 48.5,
+              "durationMs": 22.399999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 48.699999928474426,
+              "durationMs": 1,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 72.19999992847443,
+              "durationMs": 23,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/summary",
+              "startMs": 95.89999997615814,
+              "durationMs": 22.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            }
+          ],
+          "apiSpanMs": 69.48474999999962
+        }
+      ]
+    }
+  ],
+  "holdout": [
+    {
+      "pair": 1,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 384.0935410000002,
+              "finishMs": 405.6377080000002,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 407.20095799999945,
+              "finishMs": 430.06691599999976,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 431.463749999999,
+              "finishMs": 453.834832999999,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 112.89999997615814,
+          "frameMs": 131.20000004768372,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 7.200000047683716,
+              "durationMs": 3.799999952316284,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 41.10000002384186,
+              "durationMs": 22.399999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.39999997615814,
+              "durationMs": 1,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 64.29999995231628,
+              "durationMs": 23.600000023841858,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 88.60000002384186,
+              "durationMs": 23.100000023841858,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            }
+          ],
+          "apiSpanMs": 69.7412919999988
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 237.70254199999908,
+              "finishMs": 257.952041999999,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 237.8524579999994,
+              "finishMs": 257.9872919999998,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 237.87424999999894,
+              "finishMs": 258.01824999999917,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 59.5,
+          "frameMs": 83.69999992847443,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.100000023841858,
+              "durationMs": 3.5999999046325684,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 35.199999928474426,
+              "durationMs": 21.5,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 35.299999952316284,
+              "durationMs": 21.399999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 35.299999952316284,
+              "durationMs": 21.5,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 40.699999928474426,
+              "durationMs": 1,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 20.315708000000086
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 153.83716599999934,
+              "finishMs": 176.00845800000025,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 154.04591599999912,
+              "finishMs": 176.04849999999897,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 154.09045799999876,
+              "finishMs": 176.0787079999991,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 61.60000002384186,
+          "frameMs": 78.19999992847443,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.899999976158142,
+              "durationMs": 3.600000023841858,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 35.39999997615814,
+              "durationMs": 23.5,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 35.5,
+              "durationMs": 23.399999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 35.60000002384186,
+              "durationMs": 23.399999976158142,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 40.89999997615814,
+              "durationMs": 0.8999999761581421,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.241541999999754
+        },
+        {
+          "engine": "effect",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 162.5694999999996,
+              "finishMs": 183.179791999999,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 184.76404199999888,
+              "finishMs": 207.17570799999885,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 208.79075000000012,
+              "finishMs": 229.77545800000007,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 110.69999992847443,
+          "frameMs": 116.29999995231628,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.199999928474426,
+              "durationMs": 3.8000000715255737,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 41.5,
+              "durationMs": 21.399999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.799999952316284,
+              "durationMs": 0.7999999523162842,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 63.699999928474426,
+              "durationMs": 23.200000047683716,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 87.5,
+              "durationMs": 22,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            }
+          ],
+          "apiSpanMs": 67.20595800000046
+        }
+      ]
+    },
+    {
+      "pair": 3,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 235.27345799999966,
+              "finishMs": 256.73841600000014,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 258.4835409999996,
+              "finishMs": 280.8389160000006,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 282.32075000000077,
+              "finishMs": 304.5681249999998,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 120.10000002384186,
+          "frameMs": 125.89999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.300000071525574,
+              "durationMs": 3.5999999046325684,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 48.89999997615814,
+              "durationMs": 22.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 49.200000047683716,
+              "durationMs": 0.6999999284744263,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 72,
+              "durationMs": 23.300000071525574,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 96,
+              "durationMs": 23.100000023841858,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            }
+          ],
+          "apiSpanMs": 69.29466700000012
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 207.72599999999875,
+              "finishMs": 230.3466669999998,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 208.0034169999999,
+              "finishMs": 230.4958749999987,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 208.0292499999996,
+              "finishMs": 230.5617919999986,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 68.5,
+          "frameMs": 87.80000007152557,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 6.600000023841858,
+              "durationMs": 3.5,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 41.700000047683716,
+              "durationMs": 24.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 41.800000071525574,
+              "durationMs": 24,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 41.90000009536743,
+              "durationMs": 24,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 47.300000071525574,
+              "durationMs": 1.100000023841858,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.835791999999856
+        }
+      ]
+    },
+    {
+      "pair": 4,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 198.52449999999953,
+              "finishMs": 220.59841700000106,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 198.6653750000005,
+              "finishMs": 220.7096249999995,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 198.71091700000034,
+              "finishMs": 220.8000000000011,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 64.5,
+          "frameMs": 83.60000002384186,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.899999976158142,
+              "durationMs": 3.600000023841858,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 38.200000047683716,
+              "durationMs": 23.299999952316284,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 38.299999952316284,
+              "durationMs": 23.40000009536743,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 38.5,
+              "durationMs": 23.200000047683716,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 44.10000002384186,
+              "durationMs": 1.1999999284744263,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 22.275500000001557
+        },
+        {
+          "engine": "effect",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 203.88512499999888,
+              "finishMs": 226.58937499999956,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 228.53491699999904,
+              "finishMs": 250.5653749999983,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 251.96745799999917,
+              "finishMs": 274.2728329999991,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 119.29999995231628,
+          "frameMs": 124.89999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 10,
+              "durationMs": 3.600000023841858,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 46.89999997615814,
+              "durationMs": 23.399999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 47.200000047683716,
+              "durationMs": 1.0999999046325684,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 71.39999997615814,
+              "durationMs": 22.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 95,
+              "durationMs": 23.100000023841858,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            }
+          ],
+          "apiSpanMs": 70.3877080000002
+        }
+      ]
+    },
+    {
+      "pair": 5,
+      "order": [
+        "effect",
+        "tanstack"
+      ],
+      "samples": [
+        {
+          "engine": "effect",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 195.95795799999905,
+              "finishMs": 217.55366700000013,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 219.0942500000001,
+              "finishMs": 241.0882079999992,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 242.43620799999917,
+              "finishMs": 264.67362499999945,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 109.89999997615814,
+          "frameMs": 133.89999997615814,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 5.5,
+              "durationMs": 3.1999999284744263,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 39.299999952316284,
+              "durationMs": 22.5,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 39.699999928474426,
+              "durationMs": 1.100000023841858,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 62.699999928474426,
+              "durationMs": 22.600000023841858,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 86,
+              "durationMs": 22.799999952316284,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            }
+          ],
+          "apiSpanMs": 68.7156670000004
+        },
+        {
+          "engine": "tanstack",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 200.7571250000001,
+              "finishMs": 222.1648329999989,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 201.09941699999945,
+              "finishMs": 222.20254199999908,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 201.12979199999972,
+              "finishMs": 222.22779199999968,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 61.800000071525574,
+          "frameMs": 78.20000004768372,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 4.200000047683716,
+              "durationMs": 3.700000047683716,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 36.10000002384186,
+              "durationMs": 22.399999976158142,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 36.200000047683716,
+              "durationMs": 22.600000023841858,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 36.200000047683716,
+              "durationMs": 22.600000023841858,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.60000002384186,
+              "durationMs": 1.100000023841858,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 21.470666999999594
+        }
+      ]
+    },
+    {
+      "pair": 6,
+      "order": [
+        "tanstack",
+        "effect"
+      ],
+      "samples": [
+        {
+          "engine": "tanstack",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 302047
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 167.72033300000112,
+              "finishMs": 190.8548750000009,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 167.87412500000028,
+              "finishMs": 190.88991700000042,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 167.90037500000108,
+              "finishMs": 190.9157920000016,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 63.200000047683716,
+          "frameMs": 79.40000009536743,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 6,
+              "durationMs": 3.4000000953674316,
+              "transferSize": 302347,
+              "encodedBodySize": 302047,
+              "decodedBodySize": 302047
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 36.300000071525574,
+              "durationMs": 24.100000023841858,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 36.300000071525574,
+              "durationMs": 24.199999928474426,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 36.40000009536743,
+              "durationMs": 24.09999990463257,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 41.700000047683716,
+              "durationMs": 0.7000000476837158,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            }
+          ],
+          "apiSpanMs": 23.195459000000483
+        },
+        {
+          "engine": "effect",
+          "leaf": "audit",
+          "heading": "Workspace / Reports / Audit",
+          "documents": [
+            "/workspace/reports/audit"
+          ],
+          "scripts": [
+            {
+              "path": "/app.js",
+              "bytes": 341211
+            }
+          ],
+          "requests": [
+            {
+              "path": "/api/workspace",
+              "method": "GET",
+              "startMs": 233.22033300000112,
+              "finishMs": 255.14287500000137,
+              "closed": false
+            },
+            {
+              "path": "/api/reports",
+              "method": "GET",
+              "startMs": 256.69575000000077,
+              "finishMs": 278.9537080000009,
+              "closed": false
+            },
+            {
+              "path": "/api/audit",
+              "method": "GET",
+              "startMs": 280.25716699999975,
+              "finishMs": 301.5852080000004,
+              "closed": false
+            }
+          ],
+          "errors": [],
+          "committedMs": 110.09999990463257,
+          "frameMs": 124.29999995231628,
+          "resources": [
+            {
+              "name": "/app.js",
+              "startMs": 3.6999999284744263,
+              "durationMs": 3.700000047683716,
+              "transferSize": 341511,
+              "encodedBodySize": 341211,
+              "decodedBodySize": 341211
+            },
+            {
+              "name": "/api/workspace",
+              "startMs": 39.699999928474426,
+              "durationMs": 22.800000071525574,
+              "transferSize": 309,
+              "encodedBodySize": 9,
+              "decodedBodySize": 9
+            },
+            {
+              "name": "/favicon.ico",
+              "startMs": 40,
+              "durationMs": 1.0999999046325684,
+              "transferSize": 300,
+              "encodedBodySize": 0,
+              "decodedBodySize": 0
+            },
+            {
+              "name": "/api/reports",
+              "startMs": 63.39999997615814,
+              "durationMs": 22.899999976158142,
+              "transferSize": 307,
+              "encodedBodySize": 7,
+              "decodedBodySize": 7
+            },
+            {
+              "name": "/api/audit",
+              "startMs": 87,
+              "durationMs": 21.899999976158142,
+              "transferSize": 305,
+              "encodedBodySize": 5,
+              "decodedBodySize": 5
+            }
+          ],
+          "apiSpanMs": 68.3648749999993
+        }
+      ]
+    }
+  ],
+  "summaries": {
+    "baseline": {
+      "committedMs": {
+        "effectMedian": 113.80000001192093,
+        "tanstackMedian": 65.64999997615814,
+        "pairedMedianDifference": 47.65000003576279,
+        "pairedBootstrap95": [
+          38.200000047683716,
+          56.05000001192093
+        ],
+        "minDifference": 26.800000071525574,
+        "maxDifference": 58.99999988079071
+      },
+      "frameMs": {
+        "effectMedian": 125.80000001192093,
+        "tanstackMedian": 82.84999996423721,
+        "pairedMedianDifference": 44.65000003576279,
+        "pairedBootstrap95": [
+          33.35000002384186,
+          51.000000059604645
+        ],
+        "minDifference": 22,
+        "maxDifference": 62.199999928474426
+      },
+      "apiSpanMs": {
+        "effectMedian": 69.18802099999948,
+        "tanstackMedian": 21.86495800000057,
+        "pairedMedianDifference": 47.5073124999999,
+        "pairedBootstrap95": [
+          45.87139599999955,
+          47.989041499999985
+        ],
+        "minDifference": 44.48704199999975,
+        "maxDifference": 48.9768750000012
+      }
+    },
+    "holdout": {
+      "committedMs": {
+        "effectMedian": 111.79999995231628,
+        "tanstackMedian": 62.500000059604645,
+        "pairedMedianDifference": 50.34999996423721,
+        "pairedBootstrap95": [
+          47.49999988079071,
+          54.09999996423721
+        ],
+        "minDifference": 46.89999985694885,
+        "maxDifference": 54.799999952316284
+      },
+      "frameMs": {
+        "effectMedian": 125.39999997615814,
+        "tanstackMedian": 81.50000005960464,
+        "pairedMedianDifference": 43.09999990463257,
+        "pairedBootstrap95": [
+          38.09999996423721,
+          51.60000002384186
+        ],
+        "minDifference": 38.09999990463257,
+        "maxDifference": 55.699999928474426
+      },
+      "apiSpanMs": {
+        "effectMedian": 69.00516700000026,
+        "tanstackMedian": 22.258521000000655,
+        "pairedMedianDifference": 46.85193750000053,
+        "pairedBootstrap95": [
+          45.066915999999765,
+          48.768895999998676
+        ],
+        "minDifference": 44.96441600000071,
+        "maxDifference": 49.42558399999871
+      }
+    }
+  }
+}

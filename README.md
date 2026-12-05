@@ -38,7 +38,8 @@ Open `/projects/41/retired` to see a missing section inside an existing project.
 ```ts
 import { Route } from "@effect/ui"
 import { Effect, Schema } from "effect"
-import { define, forbidden } from "effect-ui-route-tree"
+import { atRoute, define, forbidden } from "effect-ui-route-tree"
+import { shareRefreshableSection } from "effect-ui-route-tree/effect-ui"
 
 const params = { id: Schema.Int }
 const routes = Route.union({
@@ -58,8 +59,15 @@ const project = define<typeof routes.Type>().fromDeps(undefined, "project", {
 const activity = define<typeof routes.cases.Activity.Type>().child(
   project, "activity", () => "", (_, downloadUrl) => Effect.succeed(downloadUrl)
 )
+const select = routes.match({
+  Project: route => atRoute(route, project),
+  Activity: route => atRoute(route, activity)
+})
+const section = shareRefreshableSection(routes, select)
 const href = routes.print(routes.Activity({ params: { id: 41 } }))
 ```
+
+Use `routes.match` to narrow each decoded route before calling `atRoute`. Choosing a segment inside a single `atRoute(route, condition ? activity : project)` call loses that relationship: the `Project` case cannot be passed to the `Activity` segment. Acquire the `section` Effect in the router's scope and subscribe to the session's `changes` stream.
 
 Type a shared parent with the route union it serves and a leaf with its own case type. A parent declared for a different sibling is rejected at the child declaration, even if both siblings have identical parameter and search schemas. If TypeScript reports incompatible `parent` types or suggests adding `undefined`, look for the conflicting route `_tag` in the diagnostic; changing optionality will not fix the mismatch. The same case type checks search fields in `deps` and `beforeLoad` before you render anything.
 
@@ -73,7 +81,7 @@ flowchart LR
   P -->|leave project| F[Release download URL]
 ```
 
-The complete example connects the segments to the browser with `atRoute` and `shareRefreshableSection`. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
+The complete example runs this selection in the browser. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
 ## Embed independent feature sections
 

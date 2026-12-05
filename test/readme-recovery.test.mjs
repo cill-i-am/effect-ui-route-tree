@@ -360,8 +360,30 @@ test("the Web response body owns its route scope until cancel, EOF, producer fai
   chunks:["A:1","B:1","B:2","C:1","D:1"],failure:"Error: producer failed",misuse:"Error: Closed handle"})
 }))
 
-test("the original Describe a branch recipe compiles through the consumer export map",()=>coldConsumer(({file,compile})=>{
- assertCompiles(compile,file("describe",snippet("Describe a branch")))
+test("the Describe a branch recipe connects both typed cases and preserves admission",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Describe a branch")
+ const probe=readFileSync(join(root,"test/describe-branch-probe.txt"),"utf8")
+ const path=file("describe",code+"\n"+probe)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{href:"/projects/41/activity",admitted:"Activity",shared:true,
+  denial:"Forbidden",owner:"project",noParent:true,noChild:true})
+ const misuse=code.replace(/const select = routes\.match\(\{[\s\S]*?\}\)/,
+  'const select = (route: typeof routes.Type) => atRoute(route, route._tag === "Activity" ? activity : project)')
+ assert.notEqual(misuse,code,"the negative must replace the documented selector")
+ const wrong=file("describe-uncorrelated",misuse)
+ for(const exact of [true,false]){
+  const rejected=compile(wrong,exact)
+  assert.notEqual(rejected.status,0)
+  assert.match(rejected.stdout+rejected.stderr,/TS2345/)
+  assert.match(rejected.stdout+rejected.stderr,/Type '"Project"' is not assignable to type '"Activity"'/)
+ }
+ const holdout=file("survey-holdout",readFileSync(join(root,"test/describe-branch-holdout.mts"),"utf8"))
+ assertCompiles(compile,holdout)
+ const checked=spawnSync(process.execPath,[holdout],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(checked.status,0,checked.stdout+checked.stderr)
+ assert.deepEqual(JSON.parse(checked.stdout).events,["guard:Été","open:Été","read:Été:7:deep","close:Été","guard:closed","guard:Été","open:Été","close:Été"])
 }))
 
 test("the documented scoped recovery recipe runs and a RouteIssue is not a RetryTicket",()=>coldConsumer(({file,compile,dir})=>{

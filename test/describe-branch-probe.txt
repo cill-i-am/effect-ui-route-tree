@@ -1,0 +1,24 @@
+// Appended to the exact README recipe by the regression test.
+import { Router } from "@effect/ui"
+import { Queue, Stream } from "effect"
+import { data } from "effect-ui-route-tree"
+import type { SectionOutcome } from "effect-ui-route-tree/effect-ui"
+
+const result = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const router = yield* Router.Router
+  const session = yield* section
+  const events = yield* Queue.unbounded<SectionOutcome<typeof routes.Type>>()
+  yield* session.changes.pipe(Stream.filter(e => e._tag === "Matched" && e.snapshot.boundary._tag !== "Pending"),
+    Stream.runForEach(e => Queue.offer(events, e)), Effect.forkScoped({ startImmediately: true }))
+  const admitted = yield* Queue.take(events)
+  if (admitted._tag !== "Matched" || admitted.snapshot.boundary._tag !== "Ready") throw Error("Expected admitted survey")
+  const download = data(admitted.snapshot, project)
+  const child = data(admitted.snapshot, activity)
+  yield* router.push(routes.Activity({ params: { id: 0 } }))
+  const denied = yield* Queue.take(events)
+  if (denied._tag !== "Matched" || denied.snapshot.boundary._tag !== "Failed") throw Error("Expected denied survey")
+  return { href, admitted: admitted.snapshot.location._tag, shared: download !== undefined && child === download,
+    denial: denied.snapshot.boundary.issue._tag, owner: denied.snapshot.boundary.segment,
+    noParent: data(denied.snapshot, project) === undefined, noChild: data(denied.snapshot, activity) === undefined }
+})).pipe(Effect.provide(Router.memory({ routes, url: href })), Effect.timeout("3 seconds")))
+console.log(JSON.stringify(result))

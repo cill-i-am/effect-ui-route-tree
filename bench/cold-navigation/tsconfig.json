@@ -1,4 +1,4 @@
 {
   "compilerOptions": {"target":"ES2023","module":"ESNext","moduleResolution":"Bundler","jsx":"react-jsx","strict":true,"exactOptionalPropertyTypes":true,"noUncheckedIndexedAccess":true,"skipLibCheck":false,"noEmit":true,"verbatimModuleSyntax":true,"types":[]},
-  "files":["effect-app.ts","tanstack-app.tsx"]
+  "files":["effect-app.ts","effect-independent-app.ts","tanstack-app.tsx","guard-admission.ts"]
 }

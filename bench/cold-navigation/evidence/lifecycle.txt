@@ -1,0 +1,31 @@
+Source checkout: 33543749543ea515bf341716551e1d0bd8ae0c91
+Node v26.13.1
+
+Fixture strict typecheck (exactOptionalPropertyTypes true): exit 0
+Fixture strict typecheck (exactOptionalPropertyTypes false): exit 0
+
+Command: node guard-admission.ts
+Exit: 0
+{"verdict":"deny","boundary":"Failed","firstStarted":false,"secondStarted":false,"orderedStarted":false}
+{"verdict":"allow","boundary":"Ready","firstStarted":true,"secondStarted":true,"orderedStarted":true}
+
+Command: npm --prefix <disposable checkout> test
+Exit: 0
+Relevant excerpts from full repository test output:
+✔ independent critical reads start before either result is released; an ordered child waits for parent data (22.325791ms)
+✔ primary: abandoned admission drains its service-borrowing cleanup before the provider closes (16.741292ms)
+✔ negative: active denial keeps its typed issue and admitted prefix; later admission can recover (6.035166ms)
+✔ primary: departing provider remains live through a pending independent client's cleanup (15.518417ms)
+✔ holdout: an independent critical group drains both service borrowers before provider retirement (32.546667ms)
+✔ negative: a failed independent child does not dispose its retained provider (8.873792ms)
+✔ closing request A during a nested loader leaves the independent B render intact (14.039125ms)
+✔ closing the supplied request scope while acquire is pending allows an independent fresh retry (7.710459ms)
+✔ holdout: explicit scope closure drains a three-level branch before retry (7.600791ms)
+ℹ tests 136
+ℹ suites 0
+ℹ pass 136
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 29305.976334

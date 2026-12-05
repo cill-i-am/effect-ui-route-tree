@@ -1,0 +1,38 @@
+Commands and actual exit codes (after all 72 positive trials, Node.js v26.13.1):
+
+node run.mjs negative effect
+exit=1
+AssertionError [ERR_ASSERTION]: PHYSICAL_REQUEST_MISMATCH effect summary
++ actual - expected
+  [
+    '/api/reports',
+    '/api/summary',
+    '/api/workspace',
++   '/api/workspace'
+  ]
+
+node run.mjs negative effect-independent
+exit=1
+AssertionError [ERR_ASSERTION]: PHYSICAL_REQUEST_MISMATCH effect-independent summary
++ actual - expected
+  [
+    '/api/reports',
+    '/api/summary',
+    '/api/workspace',
++   '/api/workspace'
+  ]
+
+node run.mjs negative tanstack
+exit=1
+AssertionError [ERR_ASSERTION]: PHYSICAL_REQUEST_MISMATCH tanstack summary
++ actual - expected
+  [
+    '/api/reports',
+    '/api/summary',
+    '/api/workspace',
++   '/api/workspace'
+  ]
+
+Each assertion occurs AFTER the expected heading is visible and the frame mark
+is observed, BEFORE the schedule-specific assertion. Excerpts of stderr
+(machine-specific stack paths omitted).

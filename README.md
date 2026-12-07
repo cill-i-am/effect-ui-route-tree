@@ -83,6 +83,10 @@ flowchart LR
 
 The complete example runs this selection in the browser. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
+### Load independent data concurrently
+
+Use `define().independent(parent, id, { deps, load })` to opt in to concurrent loading of adjacent independent segments on a branch. Use it only when the loader and its optional `beforeLoad` guard do not need the parent's loaded value and the read can safely overlap other reads. Ordered segments and guards split concurrent groups. A guard must still admit its segment before that segment or its descendants start loading. Keep `child` or `fromDeps` when a loader or guard needs parent data, or when load order matters. The [cold-navigation benchmark](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/bench/cold-navigation/README.md) demonstrates overlapping reads and verifies guard and dependency boundaries separately.
+
 ## Embed independent feature sections
 
 For independently mounted features, declare each native route once in the host union, then pass each feature a `host.subset(...)` of its routes. This preserves the host's route precedence, decoded values, and base path. A separately constructed union can intentionally interpret the same URL differently; do not use one to represent ownership of the host's routes.

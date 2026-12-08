@@ -43,6 +43,25 @@ function assertCompiles(compile,path){
  }
 }
 
+test("the live-sections recipe refreshes only Activity under an external project owner",()=>coldConsumer(({file,compile,dir})=>{
+ const code=snippet("Refresh one of two live sections"),path=file("desk",code)
+ assertCompiles(compile,path)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ const {events,...outcome}=JSON.parse(result.stdout)
+ assert.deepEqual(outcome,{receipt:"Ready",denied:"Failed",issue:"Forbidden",notesValue:"Coastal survey: notes",notesStable:true,sameEntry:true})
+ for(const [event,count] of [["guard:project",1],["open:project",1],["guard:notes",1],["open:notes",1],["close:notes",1],
+  ["guard:activity",3],["open:activity",2],["close:activity",2],["close:project",1]])assert.equal(events.filter(x=>x===event).length,count,event)
+ assert.equal(events.at(-1),"close:project")
+ const wrong=code.replace("target.refresh(activity.id,","target.refresh(notes.id,")
+ assert.notEqual(wrong,code,"the negative must change the target ID")
+ const negative=file("desk-wrong-section",wrong)
+ assertCompiles(compile,negative)
+ const rejected=spawnSync(process.execPath,[negative],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.notEqual(rejected.status,0)
+ assert.match(rejected.stderr,/Activity refresh ended: Rejected/)
+}))
+
 test("parent filter deep links preserve each sibling's required child search",()=>coldConsumer(({file,compile,dir})=>{
  const code=readFileSync(join(root,"test/parent-filter-case.mts"),"utf8"),path=file("parent-filter",code)
  assertCompiles(compile,path)

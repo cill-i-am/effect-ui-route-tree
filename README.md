@@ -12,6 +12,16 @@ Install the router with its tested Effect and Effect UI peers:
 npm install effect-ui-route-tree effect@4.1.6 '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@7bff56b'
 ```
 
+## Choose native Effect or Route Tree
+
+Start with native Effect UI if its ownership model meets the feature's needs. Native Effect 4.2.1 exposes UI under `effect/ui` and `effect/ui/html`. This package's examples instead use the tested Effect 4.1.6 and `@effect/ui` preview `7bff56b` above; do not mix these stacks or infer support for the native 4.2.1 exports.
+
+- **Public list and detail queries.** Native `Router.prefetch`, [`Router.awaitPrefetch`](https://github.com/Effect-TS/effect/pull/11385), and `Router.unsettled` can keep a list actionable until declared queries settle. Compare the completion's destination with the current proposed route before committing it. A native `ready` wait means settlement, not query success, data-dependent follow-up readiness, or a DOM paint. Render the query's own loading/error state and choose a timeout policy. A timed-out or interrupted wait can leave cache-owned reads running; an obsolete completion must not repaint the newer route.
+- **Retained parent and dependent child.** Native keyed components, scoped Layers, and subscriptions can retain the coastal survey record across sibling visits. In native code, choose the parent and child keys separately, rerun admission for each relevant visit, and decide when denial withdraws the parent. Route Tree expresses a selected lineage with a parent key, `beforeLoad`, and a `child` or `fromDeps` loader that receives the admitted parent value. The parent loader can stay retained while its admission check runs again; a failure of that parent check withdraws the branch. See [Describe a branch](#describe-a-branch). Use ordered loaders for parent-dependent data, and opt into [independent reads](#load-independent-data-concurrently) only where the data and admission boundaries allow overlap.
+- **Targeted same-entry updates.** Native scoped `Stream.switchMap` or a keyed subscription can replace one surface's attempt; the app owns its admission, command identity, receipt reservation, and supersession policy. Route Tree's live `shareRefreshableSection` provides bounded same-entry `refresh` receipts and one-use retry tickets without requiring a navigation. A redirect can still start a new visit. A `Ready` receipt reports the terminal attempt, not a paint. A `TimedOut` receipt ends the caller's wait, not the loader; later accepted refresh or scope retirement can supersede its work. Interruption can cancel a cooperative transport but cannot force a non-cooperative request to stop. See [Recover a failed nested loader](#recover-a-failed-nested-loader).
+
+A single Route Tree observer selects **one lineage**, not two concurrently mounted sibling leaves. If Activity and Notes are both live, use native scoped work or [two Route Tree sections under an explicit shared owner](#refresh-one-of-two-live-sections). An external owner is app-owned: establish its admission policy, keep it alive until both surfaces retire, and recheck or withdraw it if its permission changes. A child refresh does not automatically recheck that external parent. Keep authorization of private data on the server in either stack. These are choices about ownership and application policy, not a general performance or feature-parity claim.
+
 ## Run the working example
 
 From this source distribution, use Node 26 and npm 11. The example installs the tarball you build here. Its lockfile pins Effect 4.1.6 and the public Effect UI snapshot at commit `7bff56b`. The snapshot reports version `0.0.0`, so keep the URL pin when installing it in another application.
@@ -145,6 +155,80 @@ console.log(JSON.stringify(result))
 On the team route, the personal section is `Outside`. On the personal route, the team section is `Outside`. A frame from one section is not a frame from the other, even though their local IDs match. Closing the team scope leaves the personal section active. If you combine both definitions into a single observer instead, assign distinct segment IDs within that tree. Use the `atRoute` witness with the feature's own decoded route type; pairing a sibling's segment fails type checking.
 
 For a nested rest route such as `Route.make("/project/:id/files/*", {params: {id: Schema.Int}})`, use `route.params.id` for the parent's identity and `route.params["*"]` (a decoded string) for the file segment. The suffix may be empty, and literal siblings such as `/project/:id/files/index` take precedence. Treat the suffix as a canonical path, not an opaque record ID: the pinned native parser decodes `a%2Fb` to `a/b`, the printer removes a trailing slash (including a decoded terminal `%2F`), and malformed percent encoding returns `Option.none()`. Avoid generating file links that collide with reserved literal siblings. The [runnable rest-route example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/splat-case.mts) checks these cases and retained parent ownership in memory history.
+
+## Refresh one of two live sections
+
+For a coastal survey desk with both Activity and Notes visible, acquire the admitted project outside the two sections. The following synthetic example uses one fixed desk visit: the project and Notes are admitted once for that owner, while Activity rechecks on each refresh. In an application, open and close this outer scope with the desk's native visit (or an explicitly retained owner key). If project admission changes, retire both surfaces and re-admit the owner; do not assume an Activity recheck covers it.
+
+Save as `desk.mts` with the package dependencies above and run `node desk.mts`:
+
+```ts
+import { Route, Router } from "@effect/ui"
+import { Effect, Option, Queue, Schema, Stream } from "effect"
+import { atRoute, data, define, forbidden } from "effect-ui-route-tree"
+import { shareRefreshableSection, shareSection, type SectionOutcome, type SectionSession } from "effect-ui-route-tree/effect-ui"
+
+const routes = Route.union({ Desk: Route.make("/projects/:id/desk", { params: { id: Schema.Int } }) })
+type Desk = typeof routes.Type
+const desk = routes.Desk({ params: { id: 41 } }), events: string[] = []
+const program = Effect.gen(function* () {
+  events.push("guard:project")
+  if (desk.params.id !== 41) return yield* Effect.fail(forbidden("Project not available"))
+  const project = yield* Effect.acquireRelease(
+    Effect.sync(() => { events.push("open:project"); return { title: "Coastal survey", live: true } }),
+    owner => Effect.sync(() => { owner.live = false; events.push("close:project") }))
+  let allowed = true
+  const load = (name: string) => Effect.acquireRelease(
+    Effect.sync(() => { events.push(`open:${name}`); return `${project.title}: ${name}` }),
+    () => Effect.sync(() => {
+      if (!project.live) throw Error("Project closed before child")
+      events.push(`close:${name}`)
+    }))
+  const d = define<Desk>()
+  const activity = d.root("activity", () => "activity", () => load("activity"), {
+    beforeLoad: () => Effect.sync(() => events.push("guard:activity")).pipe(
+      Effect.andThen(allowed ? Effect.void : Effect.fail(forbidden("Activity not available"))))
+  })
+  const notes = d.root("notes", () => "notes", () => load("notes"), {
+    beforeLoad: () => Effect.sync(() => { events.push("guard:notes") })
+  })
+
+  // Both observers must retire before the outer project scope closes.
+  return yield* Effect.scoped(Effect.gen(function* () {
+    const router = yield* Router.Router
+    const target = yield* shareRefreshableSection(routes, route => atRoute(route, activity))
+    const other = yield* shareSection(routes, route => atRoute(route, notes))
+    const mount = (session: SectionSession<Desk>) => Effect.gen(function* () {
+      const settled = yield* Queue.unbounded<SectionOutcome<Desk>>()
+      yield* session.changes.pipe(Stream.filter(e => e._tag === "Matched" && e.snapshot.boundary._tag !== "Pending"),
+        Stream.runForEach(e => Queue.offer(settled, e)), Effect.forkScoped({ startImmediately: true }))
+      return settled
+    })
+    const activityEvents = yield* mount(target)
+    yield* Queue.take(activityEvents)
+    const notesEvents = yield* mount(other)
+    const initialNotes = yield* Queue.take(notesEvents)
+    const seq = router.location().seq
+    const receipt = yield* target.refresh(activity.id, { timeout: "1 second" })
+    if (receipt !== "Ready") throw Error(`Activity refresh ended: ${receipt}`)
+    yield* Queue.take(activityEvents)
+    allowed = false
+    const denied = yield* target.refresh(activity.id, { timeout: "1 second" })
+    const failure = yield* Queue.take(activityEvents)
+    const notesValue = initialNotes._tag === "Matched" ? data(initialNotes.snapshot, notes) : undefined
+    const currentNotes = Option.getOrUndefined(yield* other.current)
+    return { receipt, denied, issue: failure._tag === "Matched" && failure.snapshot.boundary._tag === "Failed"
+      ? failure.snapshot.boundary.issue._tag : null, notesValue,
+      notesStable: currentNotes?._tag === "Matched" && currentNotes.snapshot.boundary._tag === "Ready" &&
+        data(currentNotes.snapshot, notes) === notesValue, sameEntry: router.location().seq === seq }
+  }))
+})
+const result = await Effect.runPromise(program.pipe(Effect.scoped,
+  Effect.provide(Router.memory({ routes, url: routes.print(desk) })), Effect.timeout("3 seconds")))
+console.log(JSON.stringify({ ...result, events }))
+```
+
+Activity refresh returns `Ready`, then its denied recheck returns `Failed` with `Forbidden` and no new Activity read. Notes opens once, the native sequence does not change, and both child scopes close before the project. The queue just collects settled events for the demo; render from each live section in an application. The single-lineage [nested loader recovery example](#recover-a-failed-nested-loader) shows a different case where a retained parent belongs to the tree itself.
 
 ## Mark current navigation links
 
@@ -777,6 +861,41 @@ Pass the handle to the child loader and call `publicRead.read(key)` after admiss
 For a public preview badge or other optional display, `publicRead.readCached(key)` returns `Option.some(value)` only for an already-settled retained success, and `Option.none()` for a missing, pending, expired, evicted, or failed entry. It neither starts nor joins a lookup. Like a normal cache read, inspecting a present entry updates recency. A closed owner interrupts the inspection, including an Effect prepared before closure. This is a cache observation, not a navigation result or a record of whether a particular intent ran. `warm(key)` remains best-effort; use `read(key)` when you need the typed read outcome.
 
 Keep admission checks on the live route. Do not cache session data, permission decisions, redirects, writes, or results whose meaning depends on the navigation itself. A cached public result cannot authorize access. See the [typed search-request fixture](test/search-request-case.mts) in the source repository for same-owner and cross-owner examples.
+
+### Build a composite public read key
+
+Project the decoded route to a plain record of the fields the lookup needs. With the tested Effect 4.1.6 pin, these cache keys compare by field values, not by object identity. You can recreate an equal key after decoding another URL. Treat keys as immutable once passed to the cache, and use the same projection for `warm`, `read`, and `readCached`.
+
+Don't join free-form strings with a delimiter: shelf `coast:west` and revision `v1` would collide with shelf `coast` and revision `west:v1`. The record keeps those fields separate. Pass the fields to the lookup, which can encode them for transport independently of cache identity.
+
+Save as `survey-previews.mts` with the dependencies above and run `node survey-previews.mts`. The two spellings of the first URL decode to the same key; changing locale or revision selects a different preview. The lookup here supplies synthetic public content.
+
+```ts
+import { Route } from "@effect/ui"
+import { Effect, Option, Schema } from "effect"
+import { makePublicRead } from "effect-ui-route-tree/intent"
+
+const routes = Route.union({ Survey: Route.make("/surveys/:shelf/:revision", {
+  params: { shelf: Schema.String, revision: Schema.String },
+  search: { locale: Schema.Literals(["en", "ga"]) }
+}) })
+const keyOf = (route: typeof routes.Type) => ({
+  shelf: route.params.shelf, revision: route.params.revision, locale: route.search.locale
+} as const)
+type PreviewKey = ReturnType<typeof keyOf>
+
+export const readPreviews = <E, R>(paths: readonly string[], load: (key: PreviewKey) => Effect.Effect<string, E, R>) =>
+  Effect.scoped(Effect.gen(function* () {
+    const cache = yield* makePublicRead(load, { freshFor: "1 minute" })
+    return yield* Effect.forEach(paths, path => cache.read(keyOf(Option.getOrThrow(routes.parse(path)))))
+  }))
+
+const previews = await Effect.runPromise(readPreviews([
+  "/surveys/%C3%89t%C3%A9/v1?locale=ga", "/surveys/Été/%76%31?locale=ga",
+  "/surveys/Été/v1?locale=en", "/surveys/Été/v2?locale=ga"
+], ({ shelf, revision, locale }) => Effect.succeed(`${shelf} / ${revision} / ${locale}`)))
+console.log(JSON.stringify(previews))
+```
 
 See **AGENTS.md** for the public entry points and browser-check command. The example and its verification source are in `examples/project-desk/` in the source distribution.
 

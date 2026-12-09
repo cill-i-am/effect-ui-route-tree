@@ -90,6 +90,8 @@ The project is keyed by ID and the activity by line. Moving from line 1 to line 
 
 Type a shared parent with the route union it serves and a leaf with its own case type. A parent declared for a different sibling is rejected at the child declaration, even if both siblings have identical parameter and search schemas. If TypeScript reports incompatible `parent` types or suggests adding `undefined`, look for the conflicting route `_tag` in the diagnostic; changing optionality will not fix the mismatch. The same case type checks search fields in `deps` and `beforeLoad` before you render anything.
 
+If you extract the branch into a feature factory, call it once per mounted feature owner and return `{ select, project, activity }` together. Give `select` to the section and pass the same `project` and `activity` objects to `data` or `matchFrame`. A separately built renderer sees missing data because frame lookup uses the definition object. Rebuilding the branch in `select` can fail on the next visit when the observer sees a second definition with the same ID. Reusing the definitions keeps the matching parent eligible for retention. Each observer still acquires and releases resources in its own scope.
+
 ```mermaid
 flowchart LR
   URL[Typed URL] --> G{Project guard}

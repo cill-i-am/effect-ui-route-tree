@@ -6,11 +6,15 @@ Give a nested route an Effect scope. A parent can admit a visit, read its data o
 
 ## Install from npm
 
-Install the router with its tested Effect and Effect UI peers:
+From an application directory with a `package.json`, use Node 26 and npm 11 to install the published router release with its tested peers.
 
 ```sh
 npm install effect-ui-route-tree effect@4.1.6 '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@7bff56b'
 ```
+
+Keep the Effect UI URL pin. The preview build reports version `0.0.0`, and the URL selects the tested snapshot. To use a router version you built locally, substitute the path to its `.tgz` for `effect-ui-route-tree` in the command.
+
+For a first run, copy the [independent feature sections example](#embed-independent-feature-sections) into `sections.mts` in your application and run `node sections.mts`. It uses memory history and prints each section's result.
 
 ## Choose native Effect or Route Tree
 
@@ -22,9 +26,9 @@ Start with native Effect UI if its ownership model meets the feature's needs. Na
 
 A single Route Tree observer selects **one lineage**, not two concurrently mounted sibling leaves. If Activity and Notes are both live, use native scoped work or [two Route Tree sections under an explicit shared owner](#refresh-one-of-two-live-sections). An external owner is app-owned: establish its admission policy, keep it alive until both surfaces retire, and recheck or withdraw it if its permission changes. A child refresh does not automatically recheck that external parent. Keep authorization of private data on the server in either stack. These are choices about ownership and application policy, not a general performance or feature-parity claim.
 
-## Run the working example
+## Run Project Desk from a source checkout
 
-From this source distribution, use Node 26 and npm 11. The example installs the tarball you build here. Its lockfile pins Effect 4.1.6 and the public Effect UI snapshot at commit `7bff56b`. The snapshot reports version `0.0.0`, so keep the URL pin when installing it in another application.
+Run these commands from the root of a [source checkout](https://github.com/cill-i-am/effect-ui-route-tree). Project Desk builds and installs a tarball from that checkout and uses the same peer pins.
 
 ```sh
 npm ci
@@ -54,7 +58,9 @@ import { shareRefreshableSection } from "effect-ui-route-tree/effect-ui"
 const params = { id: Schema.Int }
 const routes = Route.union({
   Project: Route.make("/projects/:id", { params }),
-  Activity: Route.make("/projects/:id/activity", { params })
+  Activity: Route.make("/projects/:id/activity/:line", {
+    params: { ...params, line: Schema.Int }
+  })
 })
 const project = define<typeof routes.Type>().fromDeps(undefined, "project", {
   deps: route => route.params.id,
@@ -66,18 +72,21 @@ const project = define<typeof routes.Type>().fromDeps(undefined, "project", {
     url => Effect.sync(() => URL.revokeObjectURL(url))
   )
 })
-const activity = define<typeof routes.cases.Activity.Type>().child(
-  project, "activity", () => "", (_, downloadUrl) => Effect.succeed(downloadUrl)
-)
+const activity = define<typeof routes.cases.Activity.Type>().fromDeps(project, "activity", {
+  deps: route => route.params.line,
+  load: (line, downloadUrl) => Effect.succeed({ line, downloadUrl })
+})
 const select = routes.match({
   Project: route => atRoute(route, project),
   Activity: route => atRoute(route, activity)
 })
 const section = shareRefreshableSection(routes, select)
-const href = routes.print(routes.Activity({ params: { id: 41 } }))
+const href = routes.print(routes.Activity({ params: { id: 41, line: 1 } }))
 ```
 
 Use `routes.match` to narrow each decoded route before calling `atRoute`. Choosing a segment inside a single `atRoute(route, condition ? activity : project)` call loses that relationship: the `Project` case cannot be passed to the `Activity` segment. Acquire the `section` Effect in the router's scope and subscribe to the session's `changes` stream.
+
+The project is keyed by ID and the activity by line. Moving from line 1 to line 2 reloads the child and keeps the project's download URL live. With `fromDeps`, TypeScript infers `line` from the child's `deps` and `downloadUrl` from the parent loader. Include each child-specific parameter or search value that changes what the child loads. A constant child key works when the child returns the parent's value unchanged. If you keep that key after making the child load by line, moving to line 2 can still show line 1's data.
 
 Type a shared parent with the route union it serves and a leaf with its own case type. A parent declared for a different sibling is rejected at the child declaration, even if both siblings have identical parameter and search schemas. If TypeScript reports incompatible `parent` types or suggests adding `undefined`, look for the conflicting route `_tag` in the diagnostic; changing optionality will not fix the mismatch. The same case type checks search fields in `deps` and `beforeLoad` before you render anything.
 
@@ -408,6 +417,10 @@ Closing the supplied request scope also cancels an in-progress acquisition; retr
 
 For a buffered Node response, finish rendering the body inside `withRouteResult`, then construct the response from that detached value. Route failures are tagged result values, not Effect failures: narrow the result before reading its snapshot. A failed acquisition has already released its partial route resources when the callback runs; if rendering a fallback needs resources, give it an independent scope. The [in-process response example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/server-fallback-case.mts) demonstrates this with Node's `Response`.
 
+The HTTP host chooses the status. The checkout example `examples/node-http-status.mts` maps `Ready` to 200, `NotFound` to 404, `Forbidden` to 403, `Unavailable` to 503 and `TimedOut` to 504. It prints typed redirect destinations with `redirectTo`, validates that they stay on the same origin, and sends a 302 with `Location` and an empty body. After `withRouteResult` returns the buffered reply and closes the route scope, the host calls `writeHead` before `end`.
+
+From a built checkout, run `node examples/node-http-status.mts` and open the printed loopback URL. Try `/reports/302` with a client that exposes redirects, such as `curl -i`, to see `Location: /reports/7`. Try `/reports/504` to see the route-readiness timeout.
+
 This standalone example uses an in-process stream to demonstrate both lifetimes. Save it as `server.mts` and run `node server.mts`:
 
 ```ts
@@ -450,6 +463,66 @@ console.log(JSON.stringify(output))
 
 Expect `buffered` to be `"Report A"`, `streamed` to be `["Report B"]`, and `releases` to be `["A", "B"]`. In an HTTP adapter, let the host own the response body and its cancellation scope instead of collecting the stream as above. The timeout bounds route readiness, not response delivery. This API does not perform browser hydration or own transport cancellation.
 
+### Send a lazy route body through Node HTTP
+
+Acquire the route inside `Stream.unwrap` so the stream scope owns the resource through production of the final chunk. The Node host observes premature response close and aborts its per-response signal. The Effect Web adapter interrupts the producer and closes its scope. Node `pipeline` transfers chunks with backpressure and finishes the response at EOF. [Node stream pipeline](https://nodejs.org/api/stream.html#streams-promises-api)
+
+Save as `streamed-reports.mts` with the package dependencies installed.
+
+```ts
+import { createServer } from "node:http"
+import { pipeline } from "node:stream/promises"
+import { Context, Effect, Stream, type Scope } from "effect"
+import { data, define, type RouteIssue } from "effect-ui-route-tree"
+import { acquireRouteResult } from "effect-ui-route-tree/server"
+
+type Report = { readonly body: Stream.Stream<string, Error> }
+
+export function createStreamingReportServer(acquire: (id: string) => Effect.Effect<Report, RouteIssue, Scope.Scope>) {
+  const report = define<string>().root("report", id => id, acquire)
+  return createServer((request, response) => {
+    const id = /^\/reports\/([A-Z])$/.exec(request.url ?? "")?.[1]
+    if (request.method !== "GET" || id === undefined) {
+      response.writeHead(404).end()
+      return
+    }
+    const disconnect = new AbortController()
+    const onClose = () => { if (!response.writableFinished) disconnect.abort() }
+    response.once("close", onClose)
+    if (response.destroyed) onClose()
+    response.setHeader("Content-Type", "text/plain; charset=utf-8")
+
+    const body = Stream.unwrap(Effect.gen(function* () {
+      const result = yield* acquireRouteResult(id, () => report, { timeout: "5 seconds" })
+      if (result._tag !== "Ready") {
+        response.statusCode = result._tag === "TimedOut" ? 504 : 503
+        return Stream.succeed("Report unavailable\n")
+      }
+      const handle = data(result.snapshot, report)
+      if (!handle) return yield* Effect.die(Error("Missing report frame"))
+      return handle.body
+    }))
+    const source = Stream.toReadableStreamWith(body, Context.empty(), { signal: disconnect.signal })
+    void pipeline(source, response).catch(() => response.destroy()).finally(() => response.off("close", onClose))
+  })
+}
+```
+
+Start the local example and request `/reports/A` on port 8080.
+
+```sh
+node --input-type=module -e '
+  import { Effect, Stream } from "effect"
+  import { createStreamingReportServer } from "./streamed-reports.mts"
+  createStreamingReportServer(id => Effect.acquireRelease(
+    Effect.succeed({ body: Stream.make(`${id}:1\n`, `${id}:2\n`) }),
+    () => Effect.sync(() => console.log(`Released ${id}`))
+  )).listen(8080, "127.0.0.1")
+'
+```
+
+The readiness deadline covers acquisition. Set the status before writing the first chunk. Once the first chunk commits the headers, a producer failure or disconnect ends the body with that status already sent. An early scope around just `acquireRouteResult` closes the resource before a lazy chunk can use it, even when a detached first chunk reached the client.
+
 ### Stream a Web response body
 
 If the host consumes a Web `ReadableStream`, acquire the route inside `Stream.unwrap` so the stream's scope owns the route resources. Return the resulting body from the stream-producing Effect, then use Effect's `Stream.toReadableStreamWith` with the context required by that body. For example, with no remaining services and a host-provided abort signal:
@@ -466,6 +539,65 @@ const body = Stream.toReadableStreamWith(stream, Context.empty(), {signal})
 Set the HTTP status, headers, and redirect handling at the host boundary before committing the response. This body pattern is for responses whose status is already determined, or for hosts that can defer committing headers until route resolution. The Web adapter interrupts the producer on reader cancellation or signal abort, and closes its scope on EOF or producer failure. Do not separately close the request scope when returning the body.
 
 The [runnable Web stream example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/webstream-case.mts) exercises two concurrent requests, cancellation during a pull, normal completion, producer failure, idle abort, and an escaped closed handle. In a Git checkout, after `npm ci` and `npm run build`, run `node test/webstream-case.mts`. It uses Web stream readers in process; test your HTTP server's disconnect and abort propagation separately.
+
+### Close a Node request scope on client disconnect
+
+For a buffered response, attach a `ServerResponse` `close` listener before starting route work. Abort the request's Effect when `close` arrives before `writableFinished`. `writableFinished` indicates that Node flushed the response to the underlying system. [Node HTTP response events](https://nodejs.org/api/http.html#class-httpserverresponse)
+
+Save this example as `reports.mts`. The host parses a report ID, runs one scoped render per request, and sends the buffered string after the scope closes.
+
+```ts
+import { createServer } from "node:http"
+import { Effect, Exit, type Scope } from "effect"
+import { data, define, type RouteIssue } from "effect-ui-route-tree"
+import { withRouteResult } from "effect-ui-route-tree/server"
+
+type Report = { readonly render: Effect.Effect<string> }
+
+export function createReportServer(acquire: (id: string) => Effect.Effect<Report, RouteIssue, Scope.Scope>) {
+  const report = define<string>().root("report", id => id, acquire)
+  return createServer((request, response) => {
+    const id = /^\/reports\/([A-Z])$/.exec(request.url ?? "")?.[1]
+    if (request.method !== "GET" || id === undefined) {
+      response.writeHead(404).end()
+      return
+    }
+    const disconnect = new AbortController()
+    const onClose = () => { if (!response.writableFinished) disconnect.abort() }
+    response.once("close", onClose)
+    if (response.destroyed) onClose()
+
+    const render = withRouteResult(id, () => report, { timeout: "5 seconds" }, result => {
+      if (result._tag === "TimedOut") return Effect.succeed({ status: 504, body: "Report timed out" })
+      const handle = result._tag === "Ready" ? data(result.snapshot, report) : undefined
+      return handle
+        ? handle.render.pipe(Effect.map(body => ({ status: 200, body })))
+        : Effect.succeed({ status: 503, body: "Report unavailable" })
+    })
+    void Effect.runPromiseExit(render, { signal: disconnect.signal }).then(exit => {
+      response.off("close", onClose)
+      if (disconnect.signal.aborted || response.destroyed) return
+      const reply = Exit.isSuccess(exit) ? exit.value : { status: 500, body: "Render failed" }
+      response.writeHead(reply.status, { "Content-Type": "text/plain; charset=utf-8" }).end(reply.body)
+    })
+  })
+}
+```
+
+Start the example with the package dependencies installed, then request `http://127.0.0.1:8080/reports/A` from another terminal or a browser.
+
+```sh
+node --input-type=module -e '
+  import { Effect } from "effect"
+  import { createReportServer } from "./reports.mts"
+  createReportServer(id => Effect.acquireRelease(
+    Effect.succeed({ render: Effect.succeed(`Report ${id}`) }),
+    () => Effect.sync(() => console.log(`Released ${id}`))
+  )).listen(8080, "127.0.0.1")
+'
+```
+
+The readiness deadline covers route acquisition. The abort signal covers the request Effect through acquisition and buffered rendering, so a client reset can interrupt a render even after the route is ready. For downstream fetches, pass the signal provided by `Effect.tryPromise` to `fetch`. `withRouteResult` releases the request's resources before the host sends the detached string. For a lazy body, keep its resources in the stream scope and pass the signal you created for that response into the Web body adapter above.
 
 ## Reuse a buffered public DTO on the first visit
 
@@ -562,6 +694,78 @@ console.log(JSON.stringify(result))
 The resulting `parentReads` is `1`, `activityReads` is `2`, `receipt` is `Ready` and `stale` is `Rejected`. In a UI, render the failure and offer a deliberate retry for a recoverable issue. Use the latest ticket if another failure is published. A `Ready` receipt confirms the route attempt, not a DOM paint. `Abandoned` and `Rejected` are not new loader failures; `TimedOut` means the caller stopped waiting, not that the live view's loader was cancelled. Keep the observer scoped to the view, and let the next live snapshot determine what to render.
 
 A loader can return both `notFound` for a known missing record and `unavailable` for a transient read failure. If TypeScript cannot infer the error union inside `Effect.suspend`, annotate the callback's return as `Effect.Effect<YourRecord, RouteIssue>`. Offer Retry only for the recoverable leaf issue. Pass its observed ticket to `section.refresh`; `refresh(leaf.id)` targets the current producer, so a delayed action captured on an older visit must not substitute a segment ID for its stale ticket. The [mixed-error recovery example](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/leaf-repair-case.mts) checks a corrected search, a stale ticket, and a valid retry while the parent and independent notes surface remain loaded.
+
+## Recover after a failed public preload
+
+This recipe uses `readCached`, added in Route Tree 0.30.0. If you have an earlier release, run `npm ci` and `npm pack` in a 0.30.0 source checkout. In your application, substitute the resulting `.tgz` for `effect-ui-route-tree` in the install command above and keep the peer pins.
+
+Pass the lookup Effect directly to `makePublicRead`. A typed failure stays in the error channel, so a failed warm leaves no retained success. Wrapping the lookup in `Effect.exit` turns a failure into an `Exit.Failure` **value** in the success channel. With a freshness window, `readCached` can then return `Some(Failure)` and subsequent reads can replay it until the entry expires, is evicted, or its owner closes. Unwrapping that value in the route loader leaves the cached entry intact.
+
+Warm the public data from the admitted parent scope. `warm` ignores typed failures and returns no admission result. `readCached` returns `None` after a settled failure without starting a lookup. Use `read` inside the guarded loader to obtain the typed outcome. It can join a pending lookup or start a fresh one after failure. If the admitted report fails with `Unavailable`, use the current failure boundary's retry ticket. A successful retry keeps the same history entry and rechecks admission. Enforce access to private data on the server.
+
+Save as `preview-recovery.mts` with the dependencies above and run `node preview-recovery.mts`. The synthetic coastal survey lookup fails on the warm and on the first admitted report read, then succeeds on Retry.
+
+```ts
+import { Route, Router } from "@effect/ui"
+import { Effect, Option, Queue, Schema, Stream } from "effect"
+import { atRoute, data, define, unavailable, type RouteIssue } from "effect-ui-route-tree"
+import { shareRefreshableSection, type ObservedSnapshot } from "effect-ui-route-tree/effect-ui"
+import { makePublicRead } from "effect-ui-route-tree/intent"
+
+const params = { id: Schema.Int }
+const routes = Route.union({
+  List: Route.make("/projects/:id", { params }),
+  Report: Route.make("/projects/:id/report", { params, search: { edition: Schema.Int } })
+})
+type Page = typeof routes.Type
+
+export const recoverPreview = (href: string, lookup: (edition: number) => Effect.Effect<string, RouteIssue>) =>
+  Effect.scoped(Effect.gen(function* () {
+    const router = yield* Router.Router
+    const target = Option.getOrThrow(routes.parse(href))
+    if (target._tag !== "Report" || target.params.id !== 41) throw Error("Expected a link in project 41")
+    const guards: number[] = []
+    const project = define<Page>().fromDeps(undefined, "project", {
+      deps: page => page.params.id, load: () => makePublicRead(lookup, { freshFor: "1 minute" })
+    })
+    const report = define<typeof routes.cases.Report.Type>().fromDeps(project, "report", {
+      deps: page => page.search.edition,
+      beforeLoad: page => Effect.sync(() => { guards.push(page.search.edition) }),
+      load: (edition, cache) => cache.read(edition)
+    })
+    const select = routes.match({ List: page => atRoute(page, project), Report: page => atRoute(page, report) })
+    const section = yield* shareRefreshableSection(routes, select)
+    const settled = yield* Queue.unbounded<ObservedSnapshot<Page>>()
+    yield* section.changes.pipe(Stream.runForEach(event =>
+      event._tag === "Matched" && event.snapshot.boundary._tag !== "Pending"
+        ? Queue.offer(settled, event.snapshot) : Effect.void), Effect.forkScoped({ startImmediately: true }))
+
+    const cache = data(yield* Queue.take(settled), project)
+    if (!cache) throw Error("Expected the admitted project")
+    const edition = target.search.edition, listSeq = router.location().seq
+    yield* cache.warm(edition)
+    const warm = { cached: Option.isSome(yield* cache.readCached(edition)),
+      guards: [...guards], sameVisit: router.location().seq === listSeq }
+    yield* router.push(target)
+    const first = yield* Queue.take(settled), visit = router.location().seq
+    const boundary = first.boundary
+    const issue = boundary._tag === "Failed" ? boundary.issue._tag : null
+    const receipt = boundary._tag === "Failed" && issue === "Unavailable"
+      ? yield* section.refresh(boundary.retry, { timeout: "1 second" }) : null
+    const last = receipt === null ? first : yield* Queue.take(settled)
+    return { warm, first: boundary._tag, issue, receipt, last: last.boundary._tag,
+      value: data(last, report) ?? null, retained: Option.isSome(yield* cache.readCached(edition)),
+      guards, sameEntry: router.location().seq === visit }
+  })).pipe(Effect.provide(Router.memory({ routes, url: "/projects/41" })), Effect.timeout("3 seconds"))
+
+let reads = 0
+const outcome = await Effect.runPromise(recoverPreview("/projects/41/report?edition=01", edition =>
+  Effect.suspend(() => ++reads <= 2 ? Effect.fail(unavailable("Preview temporarily unavailable"))
+    : Effect.succeed(`Coastal survey ${edition}`))))
+console.log(JSON.stringify({ ...outcome, reads }))
+```
+
+The demo reports a cache miss after warm, a typed `Unavailable` after navigation, and `Ready` after Retry. It performs three reads and two report admission checks. If the first admitted read succeeds after a failed warm, the report is ready immediately and no retry ticket is needed.
 
 ## Render the owning pending or failure boundary
 
@@ -791,7 +995,7 @@ While blocked, `editorReads` is `1`, `editorReleases` and `reviewReads` are `0`.
 
 In an application, a stale confirmation should close the prompt without discarding the newer edit. Release only your editor's block. If the reissued navigation returns `blocked`, another owner can still be active; there is no force option. Check that the navigation committed a different sequence before calling `awaitVisit`. A `Ready` receipt for the unchanged editor would not mean the review opened. `awaitVisit` does not start navigation, and its deadline does not cancel the destination's loader.
 
-While a save is pending, keep the captured proposal and edit revision separate from later navigation attempts. The native `router.back` and `router.forward` commands respect an active block, but host history traversal has a different rule: Effect UI allows a quiet Back or Forward to the same route tag and pathname, even when search changes. If a decoded search field identifies the edited record, the editor can change despite the block. Retire only the outgoing editor's dirty scope, and check its visit sequence and revision again before resuming the saved proposal. Returning to the original editor with Forward does not restore the old visit sequence. The [in-process blocker fixture](test/pending-block-case.mts) exercises both forms of traversal and a deliberately stale save.
+While a save is pending, keep the captured proposal and edit revision separate from later navigation attempts. The native `router.back` and `router.forward` commands respect an active block, but host history traversal has a different rule: Effect UI allows a quiet Back or Forward to the same route tag and pathname, even when search changes. If a decoded search field identifies the edited record, the editor can change despite the block. Retire only the outgoing editor's dirty scope, and check its visit sequence and revision again before resuming the saved proposal. Returning to the original editor with Forward does not restore the old visit sequence. The [in-process blocker fixture](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/pending-block-case.mts) exercises both forms of traversal and a deliberately stale save.
 
 When changing records must respect dirty-state blocking, put the edited record's identity in the pathname, for example `/projects/7/edit/2`, and reserve search for presentation changes such as `?panel=notes`. The native blocker then reverts a cross-path Back while either editor scope is dirty, but still permits same-path presentation history. The blocker fixture verifies this distinction and stale confirmation with two scopes in memory history; it does not establish an arbitrary destination predicate or browser behavior.
 
@@ -860,7 +1064,7 @@ Pass the handle to the child loader and call `publicRead.read(key)` after admiss
 
 For a public preview badge or other optional display, `publicRead.readCached(key)` returns `Option.some(value)` only for an already-settled retained success, and `Option.none()` for a missing, pending, expired, evicted, or failed entry. It neither starts nor joins a lookup. Like a normal cache read, inspecting a present entry updates recency. A closed owner interrupts the inspection, including an Effect prepared before closure. This is a cache observation, not a navigation result or a record of whether a particular intent ran. `warm(key)` remains best-effort; use `read(key)` when you need the typed read outcome.
 
-Keep admission checks on the live route. Do not cache session data, permission decisions, redirects, writes, or results whose meaning depends on the navigation itself. A cached public result cannot authorize access. See the [typed search-request fixture](test/search-request-case.mts) in the source repository for same-owner and cross-owner examples.
+Keep admission checks on the live route. Do not cache session data, permission decisions, redirects, writes, or results whose meaning depends on the navigation itself. A cached public result cannot authorize access. See the [typed search-request fixture](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/search-request-case.mts) in the source repository for same-owner and cross-owner examples.
 
 ### Build a composite public read key
 

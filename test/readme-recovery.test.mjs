@@ -379,15 +379,34 @@ test("the Web response body owns its route scope until cancel, EOF, producer fai
   chunks:["A:1","B:1","B:2","C:1","D:1"],failure:"Error: producer failed",misuse:"Error: Closed handle"})
 }))
 
-test("the Describe a branch recipe connects both typed cases and preserves admission",()=>coldConsumer(({file,compile,dir})=>{
+test("the Describe a branch recipe reloads the keyed child, retains the project and preserves admission",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Describe a branch")
  const probe=readFileSync(join(root,"test/describe-branch-probe.txt"),"utf8")
  const path=file("describe",code+"\n"+probe)
  assertCompiles(compile,path)
  const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.equal(result.status,0,result.stdout+result.stderr)
- assert.deepEqual(JSON.parse(result.stdout),{href:"/projects/41/activity",admitted:"Activity",shared:true,
+ const observed=JSON.parse(result.stdout)
+ assert.deepEqual(observed,{href:"/projects/41/activity/1",
+  visited:["/projects/41/activity/1","/projects/41/activity/2","/projects/41","/projects/41/activity/2","/projects/42/activity/2"],
+  lines:[1,2,null,2,2],shared:true,downloadWhileRetained:"41",released:true,newDownload:"42",
   denial:"Forbidden",owner:"project",noParent:true,noChild:true})
+ const constant=code.replace(/\.fromDeps\(project, "activity", \{[\s\S]*?\n\}\)/,
+  '.child(project, "activity", () => "", (route, downloadUrl) => Effect.succeed({ line: route.params.line, downloadUrl }))')
+ assert.notEqual(constant,code,"the constant-key control must replace the child definition")
+ const stalePath=file("describe-constant-key",constant+"\n"+probe)
+ assertCompiles(compile,stalePath)
+ const stale=spawnSync(process.execPath,[stalePath],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(stale.status,0,stale.stdout+stale.stderr)
+ assert.deepEqual(JSON.parse(stale.stdout),{...observed,lines:[1,1,null,2,2]})
+ const wrongParent=code.replace("load: (line, downloadUrl) =>","load: (line, downloadUrl: number) =>")
+ assert.notEqual(wrongParent,code,"the type control must annotate the parent value")
+ const wrongParentPath=file("describe-wrong-parent",wrongParent)
+ for(const exact of [true,false]){
+  const rejected=compile(wrongParentPath,exact)
+  assert.notEqual(rejected.status,0)
+  assert.match(rejected.stdout+rejected.stderr,/Type 'string' is not assignable to type 'number'/)
+ }
  const misuse=code.replace(/const select = routes\.match\(\{[\s\S]*?\}\)/,
   'const select = (route: typeof routes.Type) => atRoute(route, route._tag === "Activity" ? activity : project)')
  assert.notEqual(misuse,code,"the negative must replace the documented selector")

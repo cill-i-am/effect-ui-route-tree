@@ -1,6 +1,6 @@
 // Appended to the exact README recipe by the regression test.
 import { Router } from "@effect/ui"
-import { Queue, Stream } from "effect"
+import { Exit, Queue, Stream } from "effect"
 import { data } from "effect-ui-route-tree"
 import type { SectionOutcome } from "effect-ui-route-tree/effect-ui"
 
@@ -10,14 +10,35 @@ const result = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
   const events = yield* Queue.unbounded<SectionOutcome<typeof routes.Type>>()
   yield* session.changes.pipe(Stream.filter(e => e._tag === "Matched" && e.snapshot.boundary._tag !== "Pending"),
     Stream.runForEach(e => Queue.offer(events, e)), Effect.forkScoped({ startImmediately: true }))
-  const admitted = yield* Queue.take(events)
-  if (admitted._tag !== "Matched" || admitted.snapshot.boundary._tag !== "Ready") throw Error("Expected admitted survey")
-  const download = data(admitted.snapshot, project)
-  const child = data(admitted.snapshot, activity)
-  yield* router.push(routes.Activity({ params: { id: 0 } }))
+  const ready = Effect.gen(function* () {
+    const event = yield* Queue.take(events)
+    if (event._tag !== "Matched" || event.snapshot.boundary._tag !== "Ready") throw Error("Expected admitted survey")
+    const { snapshot } = event
+    const download = data(snapshot, project)
+    if (download === undefined) throw Error("Missing project download")
+    const child = data(snapshot, activity)
+    if (snapshot.location._tag === "Activity" && child?.downloadUrl !== download) throw Error("Missing shared child download")
+    return { location: snapshot.location, download, line: child?.line ?? null }
+  })
+  const admitted = yield* ready
+  yield* router.push(routes.Activity({ params: { id: 41, line: 2 } }))
+  const next = yield* ready
+  yield* router.push(routes.Project({ params: { id: 41 } }))
+  const overview = yield* ready
+  yield* router.back
+  const back = yield* ready
+  const downloadWhileRetained = yield* Effect.promise(() => fetch(admitted.download).then(response => response.text()))
+  yield* router.push(routes.Activity({ params: { id: 42, line: 2 } }))
+  const anotherProject = yield* ready
+  const released = yield* Effect.exit(Effect.tryPromise(() => fetch(admitted.download)))
+  const newDownload = yield* Effect.promise(() => fetch(anotherProject.download).then(response => response.text()))
+  yield* router.push(routes.Activity({ params: { id: 0, line: 2 } }))
   const denied = yield* Queue.take(events)
   if (denied._tag !== "Matched" || denied.snapshot.boundary._tag !== "Failed") throw Error("Expected denied survey")
-  return { href, admitted: admitted.snapshot.location._tag, shared: download !== undefined && child === download,
+  return { href, visited: [admitted, next, overview, back, anotherProject].map(event => routes.print(event.location)),
+    lines: [admitted, next, overview, back, anotherProject].map(event => event.line),
+    shared: [next, overview, back].every(event => event.download === admitted.download),
+    downloadWhileRetained, released: Exit.isFailure(released), newDownload,
     denial: denied.snapshot.boundary.issue._tag, owner: denied.snapshot.boundary.segment,
     noParent: data(denied.snapshot, project) === undefined, noChild: data(denied.snapshot, activity) === undefined }
 })).pipe(Effect.provide(Router.memory({ routes, url: href })), Effect.timeout("3 seconds")))

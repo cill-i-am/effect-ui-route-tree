@@ -69,7 +69,7 @@ try {
   assert.deepEqual(records, [["/records/41.json", 200], ["/records/41.json", 200], ["/records/42.json", 404]])
   assert.deepEqual(errors, [])
   await verifyBodies(root, browser)
-  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503 and malformed JSON")
+  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
 } finally {
   try { await browser?.close() } finally { await server.close() }
 }

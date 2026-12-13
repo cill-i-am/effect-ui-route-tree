@@ -43,7 +43,7 @@ function breadcrumbs(route: Location, state: typeof phase.Type): DeskCrumb[] {
   return trail
 }
 
-const message = UiSchema.TaggedEnum({ Retry: { ticket: RetryTicket }, Settled: { route: routes, phase } })
+const message = UiSchema.TaggedEnum({ RefreshProject: {}, Retry: { ticket: RetryTicket }, Settled: { route: routes, phase } })
 
 // The fixed sample is public. A production API must enforce its own authorization.
 const top = define<Location>().root("desk", () => "", () => Effect.void)
@@ -54,7 +54,10 @@ const project = define<ProjectRoute>().fromDeps(top, "project", {
   load: id => Effect.gen(function*() {
     const response = yield* Effect.tryPromise({
       try: async signal => {
-        const res = await fetch(routes.base() + "/records/" + id + ".json", { signal, headers: { Accept: "application/json" } })
+        // A fresh HTTP cache entry must still be revalidated when the user asks for an update.
+        const res = await fetch(routes.base() + "/records/" + id + ".json", {
+          signal, cache: "no-cache", headers: { Accept: "application/json" }
+        })
         if (!res.ok) {
           await res.body?.cancel()
           return Result.fail(res.status === 404 ? notFound("Project not found") : unavailable("The record could not be loaded"))
@@ -101,12 +104,15 @@ const select = routes.match({
 })
 const connect = shareRefreshableSection(routes, select, {pendingAfter: "80 millis"})
 class DeskSession extends Context.Service<DeskSession, Effect.Success<typeof connect>>()("desk/session") {}
+class RefreshProject extends Command.Service<RefreshProject>()("desk/refresh-project", {
+  args: {}, success: S.Void
+}) {}
 class RetryRead extends Command.Service<RetryRead>()("desk/retry", {
   args: { ticket: RetryTicket }, success: S.Void
 }) {}
 
 // Transfer focus before keyboard activation removes its own button.
-const retryFocus = Mount.make("desk/retry-focus", {}, (button: HTMLButtonElement) =>
+const actionFocus = Mount.make("desk/action-focus", {}, (button: HTMLButtonElement) =>
   Effect.acquireUseRelease(Effect.sync(() => {
     const activate = (event: MouseEvent) => {
       if (event.isTrusted && event.detail === 0 && document.activeElement === button)
@@ -122,6 +128,7 @@ const screen = Html.component({
 }).make({
   init: ({props}) => ({ route: props.route, phase: phase.Loading({showCue:false}) }),
   update: {
+    RefreshProject: $ => $.evolve({}).run(Command.asNoop(RefreshProject.make({}))),
     Retry: ($, {ticket}) => $.evolve({}).run(Command.asNoop(RetryRead.make({ticket}))),
     Settled: ($, {route, phase}) => $.evolve({route, phase})
   },
@@ -145,7 +152,7 @@ const screen = Html.component({
     const problem = (issue: { readonly message: string; readonly retry?: typeof RetryTicket.Type | undefined }, nested = false,
       recovery?: { readonly href: string; readonly label: string }) =>
       h.section(h.div.attr("role","alert").children(nested ? h.h2(issue.message) : h.h1(issue.message)),
-        issue.retry ? h.button.onMount(retryFocus()).on("click",message.Retry({ticket:issue.retry})).children("Retry") : null,
+        issue.retry ? h.button.onMount(actionFocus()).on("click",message.Retry({ticket:issue.retry})).children("Retry") : null,
         recovery ? h.a.attr("href", recovery.href).children(recovery.label) : null)
     const content = () => {
       switch (m.phase._tag) {
@@ -172,6 +179,7 @@ const screen = Html.component({
               m.phase.child._tag === "Line" ? h.h2(m.phase.child.item + " · " + (scope ?? "public")) :
               inActivity ? h.section(h.h2("Activity log"), h.ul(r.activity.map((item,index) => h.li(h.a.attr("href",rowHref(index+1)).children(item))))) :
               h.section(h.h2("Overview"), h.p("Owner: " + r.owner)),
+            h.button.onMount(actionFocus()).on("click",message.RefreshProject()).children("Refresh project"),
             h.a.attr("href",downloadUrl).attr("download","project-"+r.id+".json").children("Download record"))
         }
       }
@@ -192,6 +200,8 @@ Effect.runFork(Effect.scoped(Effect.gen(function*(){
   const session = yield* connect
   yield* BrowserHost.mountEffect(screen, Router.props(routes), container).pipe(
     Effect.provideService(DeskSession, session),
+    Effect.provide(RefreshProject.toLayer(Effect.succeed(() =>
+      Effect.asVoid(session.refresh(project.id, {timeout:"5 seconds"}))))),
     Effect.provide(RetryRead.toLayer(Effect.succeed(({ticket}) =>
       Effect.asVoid(session.refresh(ticket, {timeout:"5 seconds"}))))))
   yield* Effect.never

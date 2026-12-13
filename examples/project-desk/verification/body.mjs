@@ -22,8 +22,44 @@ async function checkLiveRegion(page, role, politeness, text) {
   } finally { await client.detach() }
 }
 
+async function verifyRefresh(page, origin, initial, changed, countReads) {
+  const activity = origin + "/projects/41/activity?scope=team"
+  const heading = name => page.getByRole("heading", { name, exact: true }).waitFor()
+  const download = () => page.getByRole("link", { name: "Download record" }).getAttribute("href")
+  const entry = () => page.evaluate(() => [location.href, history.length, history.state, performance.timeOrigin])
+  await page.goto(activity)
+  await heading("Activity log")
+  const firstUrl = await download()
+  await page.getByRole("link", { name: initial.activity[0] }).click()
+  await heading(initial.activity[0] + " · team")
+  assert.equal(page.url(), origin + "/projects/41/activity/entries/1?scope=team")
+  assert.equal(await download(), firstUrl)
+  assert.equal(countReads(), 1, "Opening a nested line must retain the project")
+  const before = await entry()
+  const refresh = page.getByRole("button", { name: "Refresh project", exact: true })
+  assert.equal(await refresh.count(), 1, "A loaded project needs an in-place refresh action")
+  await refresh.press("Enter")
+  await heading(changed.activity[0] + " · team")
+  await heading(changed.title)
+  assert.deepEqual(await entry(), before, "Refresh must retain the document and history entry")
+  assert.ok(await page.getByRole("link", { name: "All projects" }).evaluate(link => document.activeElement === link))
+  const nextUrl = await download()
+  assert.notEqual(nextUrl, firstUrl)
+  assert.deepEqual(await page.evaluate(async url => (await fetch(url)).json(), nextUrl), changed)
+  assert.equal(await page.evaluate(url => fetch(url).then(() => true, () => false), firstUrl), false,
+    "The previous project download must be revoked")
+  await page.goBack()
+  await heading("Activity log")
+  assert.equal(page.url(), activity)
+  await page.getByRole("link", { name: changed.activity[0] }).waitFor()
+  assert.equal(await download(), nextUrl)
+  assert.equal(countReads(), 2, "Only refresh should read the record again")
+}
+
 export async function verifyBodies(root, browser) {
   const record = await readFile(new URL("../public/records/41.json", import.meta.url))
+  const initial = JSON.parse(record)
+  const changed = { ...initial, title: "Revised survey", activity: ["Site visit completed", ...initial.activity.slice(1)] }
   const closed = Promise.withResolvers()
   let reads, scenario, finishBody
   const server = await preview({
@@ -34,9 +70,11 @@ export async function verifyBodies(root, browser) {
         host.middlewares.use((req, res, next) => {
           if (req.url !== "/records/41.json") return next()
           reads++
-          res.setHeader("Cache-Control", "no-store")
+          res.setHeader("Cache-Control", scenario === "refresh" ? "public, max-age=3600" : "no-store")
           res.setHeader("Content-Type", "application/json")
-          if (scenario === "partial" || (scenario === "success" && reads === 1)) {
+          if (scenario === "refresh") {
+            res.end(reads === 1 ? record : JSON.stringify(changed))
+          } else if (scenario === "partial" || (scenario === "success" && reads === 1)) {
             res.write(record.subarray(0, 1))
             if (scenario === "partial") {
               res.socket.once("close", () => closed.resolve(!res.writableEnded))
@@ -54,12 +92,16 @@ export async function verifyBodies(root, browser) {
   })
   const origin = "http://127.0.0.1:" + server.httpServer.address().port
   try {
-    for (scenario of ["partial", "success", "503", "malformed"]) {
+    for (scenario of ["partial", "success", "503", "malformed", "refresh"]) {
       reads = 0
       const context = await browser.newContext()
       try {
         const page = await context.newPage()
         page.setDefaultTimeout(5000)
+        if (scenario === "refresh") {
+          await verifyRefresh(page, origin, initial, changed, () => reads)
+          continue
+        }
         // Wait until application code has started reading the incomplete body.
         await page.addInitScript(() => {
           const json = Response.prototype.json

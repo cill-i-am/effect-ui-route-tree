@@ -105,9 +105,54 @@ try {
     assert.equal(await download(), retained)
     assert.deepEqual(records.slice(start), [["/records/41.json", 200]], "One read across project links and history")
   }
+
+  const link = name => page.getByRole("link", { name, exact: true })
+  const next = link("Next activity")
+  const previous = link("Previous activity")
+  for (const scope of ["public", "team"]) {
+    const start = records.length
+    const search = scope === "team" ? "?scope=team" : ""
+    const entry = line => "/projects/41/activity/entries/" + line + search
+    if (scope === "public") {
+      await page.goto(origin)
+      await shown("Project desk")
+      await link("Open coastal survey").press("Enter")
+      await shown("Overview")
+      await link("Activity").press("Enter")
+    } else {
+      await page.goto(origin + entry(3))
+      await shown("Activity line 3 is unavailable")
+      assert.equal(await previous.count(), 0)
+      assert.equal(await next.count(), 0)
+      await link("Return to activity").press("Enter")
+    }
+    await shown("Activity log")
+    const retained = await download()
+    const checkLine = async (line, title, present, absent, target) => {
+      await shown(title + " · " + scope)
+      assert.equal(page.url(), origin + entry(line))
+      assert.equal(await download(), retained)
+      assert.equal(await absent.count(), 0)
+      assert.equal(await present.count(), 1, title + " should link directly to the adjacent activity")
+      assert.equal(await present.getAttribute("href"), entry(target))
+    }
+    const first = () => checkLine(1, "Site visit scheduled", next, previous, 2)
+    const last = () => checkLine(2, "Survey brief approved", previous, next, 1)
+    await link("Site visit scheduled").press("Enter")
+    await first()
+    await next.press("Enter")
+    await last()
+    await previous.press("Enter")
+    await first()
+    await page.goBack()
+    await last()
+    await page.goForward()
+    await first()
+    assert.deepEqual(records.slice(start), [["/records/41.json", 200]], "Adjacent entries share the project read")
+  }
   assert.deepEqual(errors, [])
   await verifyBodies(root, browser)
-  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, project scope across tabs and breadcrumbs, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
+  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, project scope across tabs and breadcrumbs, adjacent activity links, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
 } finally {
   try { await browser?.close() } finally { await server.close() }
 }

@@ -170,6 +170,7 @@ const screen = Html.component({
           const recovery = m.route._tag === "ProjectMissing" ? {href:overviewHref, label:"Return to project overview"} :
             m.route._tag === "ActivityLine" ? {href:activityHref, label:"Return to activity"} : undefined
           const rowHref = (line: number) => lineLinks.print(lineLinks.ActivityLine({params: { id:r.id, line }, search}))
+          const line = m.route._tag === "ActivityLine" && m.phase.child._tag === "Line" ? m.route.params.line : undefined
           return h.article(h.h1(r.title),
             h.nav.attr("aria-label","Project sections").children(
               h.a.attr("href",overviewHref).attr("aria-current",m.route._tag==="Project"?"page":"false").children("Overview"),
@@ -180,6 +181,12 @@ const screen = Html.component({
               m.phase.child._tag === "Line" ? h.h2(m.phase.child.item + " · " + (search.scope ?? "public")) :
               inActivity ? h.section(h.h2("Activity log"), h.ul(r.activity.map((item,index) => h.li(h.a.attr("href",rowHref(index+1)).children(item))))) :
               h.section(h.h2("Overview"), h.p("Owner: " + r.owner)),
+            line !== undefined && r.activity.length > 1 ? h.nav.attr("aria-label","Activity entries").children(
+              h.ul(
+                line > 1 ? h.li(h.a.attr("href",rowHref(line - 1)).children("Previous activity")) : null,
+                line < r.activity.length ? h.li(h.a.attr("href",rowHref(line + 1)).children("Next activity")) : null
+              )
+            ) : null,
             h.button.onMount(actionFocus()).on("click",message.RefreshProject()).children("Refresh project"),
             h.a.attr("href",downloadUrl).attr("download","project-"+r.id+".json").children("Download record"))
         }

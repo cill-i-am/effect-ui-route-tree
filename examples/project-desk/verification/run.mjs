@@ -14,7 +14,21 @@ await access(new URL("../dist/index.html", import.meta.url)).catch(() => {
   throw Error("Build the starter first with npm run build.")
 })
 
-const server = await preview({ root, logLevel: "silent", preview: { host: "127.0.0.1", port: 0 } })
+const server = await preview({
+  root, logLevel: "silent", preview: { host: "127.0.0.1", port: 0 },
+  plugins: [{
+    name: "repeated-activity-labels",
+    configurePreviewServer(host) {
+      host.middlewares.use("/records/43.json", (_req, res) => {
+        res.setHeader("Content-Type", "application/json")
+        res.end(JSON.stringify({
+          id: 43, title: "Harbour survey", owner: "Survey team",
+          activity: ["Planning", "Inspection", "Inspection", "Sign-off"]
+        }))
+      })
+    }
+  }]
+})
 let browser
 try {
   const origin = "http://127.0.0.1:" + server.httpServer.address().port
@@ -150,9 +164,31 @@ try {
     await first()
     assert.deepEqual(records.slice(start), [["/records/41.json", 200]], "Adjacent entries share the project read")
   }
+
+  const start = records.length
+  const inspection = line => origin + "/projects/43/activity/entries/" + line + "?scope=team"
+  const checkInspection = async line => {
+    await page.waitForURL(inspection(line))
+    await shown("Inspection · team")
+    await page.getByRole("status").filter({ hasText: "Activity " + line + " of 4" }).waitFor()
+    assert.equal(await page.getByRole("status").textContent(), "Activity " + line + " of 4")
+  }
+  await page.goto(inspection(2))
+  await checkInspection(2)
+  await next.press("Enter")
+  await checkInspection(3)
+  await page.goBack()
+  await checkInspection(2)
+  await previous.press("Enter")
+  await shown("Planning · team")
+  assert.equal(await page.getByRole("status").textContent(), "Activity 1 of 4")
+  await link("Activity").press("Enter")
+  await shown("Activity log")
+  assert.equal(await page.getByRole("status").count(), 0)
+  assert.deepEqual(records.slice(start), [["/records/43.json", 200]])
   assert.deepEqual(errors, [])
   await verifyBodies(root, browser)
-  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, project scope across tabs and breadcrumbs, adjacent activity links, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
+  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, project scope across tabs and breadcrumbs, adjacent activity links and repeated labels, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
 } finally {
   try { await browser?.close() } finally { await server.close() }
 }

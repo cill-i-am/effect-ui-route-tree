@@ -179,8 +179,11 @@ const screen = Html.component({
             m.phase.child._tag === "Problem" ? problem(m.phase.child, true, recovery) :
               m.phase.child._tag === "Loading" ? h.p.attr("role","status").children(m.phase.child.showCue ? "Loading section…" : "") :
               m.phase.child._tag === "Line" ? h.h2(m.phase.child.item + " · " + (search.scope ?? "public")) :
-              inActivity ? h.section(h.h2("Activity log"), h.ul(r.activity.map((item,index) => h.li(h.a.attr("href",rowHref(index+1)).children(item))))) :
+              inActivity ? h.section(h.h2("Activity log"),
+                r.activity.length === 0 ? h.p("No activity yet.") :
+                  h.ul(r.activity.map((item,index) => h.li(h.a.attr("href",rowHref(index+1)).children(item))))) :
               h.section(h.h2("Overview"), h.p("Owner: " + r.owner)),
+            line !== undefined ? h.p.attr("role","status").children("Activity " + line + " of " + r.activity.length) : null,
             line !== undefined && r.activity.length > 1 ? h.nav.attr("aria-label","Activity entries").children(
               h.ul(
                 line > 1 ? h.li(h.a.attr("href",rowHref(line - 1)).children("Previous activity")) : null,

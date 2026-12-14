@@ -74,6 +74,8 @@ export async function verifyBodies(root, browser) {
           res.setHeader("Content-Type", "application/json")
           if (scenario === "refresh") {
             res.end(reads === 1 ? record : JSON.stringify(changed))
+          } else if (scenario === "empty") {
+            res.end(JSON.stringify({ ...initial, activity: initial.activity.slice(0, reads === 1 ? 0 : 1) }))
           } else if (scenario === "partial" || (scenario === "success" && reads === 1)) {
             res.write(record.subarray(0, 1))
             if (scenario === "partial") {
@@ -92,12 +94,33 @@ export async function verifyBodies(root, browser) {
   })
   const origin = "http://127.0.0.1:" + server.httpServer.address().port
   try {
-    for (scenario of ["partial", "success", "503", "malformed", "refresh"]) {
+    for (scenario of ["partial", "success", "503", "malformed", "refresh", "empty"]) {
       reads = 0
       const context = await browser.newContext()
       try {
         const page = await context.newPage()
         page.setDefaultTimeout(5000)
+        const heading = name => page.getByRole("heading", {name, exact:true}).waitFor()
+        if (scenario === "empty") {
+          const activity = origin + "/projects/41/activity?scope=team"
+          await page.goto(activity)
+          await heading("Activity log")
+          const empty = page.getByText("No activity yet.", { exact: true })
+          assert.ok(await empty.isVisible(), "A loaded, empty activity log needs an explanation")
+          assert.equal(await page.locator("article ul").count(), 0)
+          assert.equal(reads, 1)
+          await page.getByRole("button", { name: "Refresh project" }).press("Enter")
+          const first = page.getByRole("link", { name: initial.activity[0], exact: true })
+          const path = "/projects/41/activity/entries/1?scope=team"
+          assert.equal(await first.getAttribute("href"), path)
+          assert.equal(page.url(), activity)
+          assert.equal(await empty.count(), 0)
+          await first.press("Enter")
+          await heading(initial.activity[0] + " · team")
+          assert.equal(page.url(), origin + path)
+          assert.equal(reads, 2, "Opening the first entry must reuse the refreshed project")
+          continue
+        }
         if (scenario === "refresh") {
           await verifyRefresh(page, origin, initial, changed, () => reads)
           continue
@@ -110,7 +133,6 @@ export async function verifyBodies(root, browser) {
             return json.apply(this, args)
           }
         })
-        const heading = name => page.getByRole("heading", {name, exact:true}).waitFor()
         const response = () => page.waitForResponse(r => r.url() === origin + "/records/41.json")
         await page.goto(origin)
         await heading("Project desk")

@@ -9,7 +9,7 @@ const params = { id: S.Int }
 const sharedSearch = { scope: S.optionalKey(S.Literal("team")) }
 const routes = Route.union({
   Home: Route.make("/"),
-  Project: Route.make("/projects/:id", { params }),
+  Project: Route.make("/projects/:id", { params, search: sharedSearch }),
   Activity: Route.make("/projects/:id/activity", { params, search: sharedSearch }),
   ActivityLine: Route.make("/projects/:id/activity/entries/:line", { params: { ...params, line: S.Int }, search: sharedSearch }),
   ProjectMissing: Route.make("/projects/:id/*", { params }),
@@ -18,10 +18,10 @@ const routes = Route.union({
 })
 const lineLinks = routes.subset(["ActivityLine"])
 const printActivity = routes.subset(["Activity"]).print
-function activityHref(id: number, scope: typeof routes.cases.Activity.Type.search.scope) {
-  return printActivity(routes.Activity({ params: { id }, search: scope === undefined ? {} : { scope } }))
-}
 type Location = typeof routes.Type
+function projectSearch(route: Location): typeof routes.cases.Project.Type.search {
+  return route._tag === "Project" || route._tag === "Activity" || route._tag === "ActivityLine" ? route.search : {}
+}
 const record = S.Struct({ id: S.Int, title: S.String, owner: S.String, activity: S.Array(S.String) })
 const available = S.Struct({ record, downloadUrl: S.String })
 const problemFields = { message: S.String, retry: S.optionalKey(RetryTicket) }
@@ -37,7 +37,7 @@ function breadcrumbs(route: Location, state: typeof phase.Type): DeskCrumb[] {
   const {record} = state.value
   const child = state.child
   if (route._tag === "Project" && child._tag === "Ready") return [{label:record.title}]
-  const trail: DeskCrumb[] = [{ label: record.title, target: routes.Project({params:{id:record.id}}) }]
+  const trail: DeskCrumb[] = [{ label: record.title, target: routes.Project({params:{id:record.id}, search:projectSearch(route)}) }]
   if (route._tag === "Activity" && child._tag === "Ready") trail.push({label:"Activity"})
   if (route._tag === "ActivityLine" && child._tag === "Line") trail.push({label: child.item})
   return trail
@@ -164,19 +164,20 @@ const screen = Html.component({
           const {record:r, downloadUrl} = m.phase.value
           const inActivity = m.route._tag === "Activity"
           const activityCurrent = inActivity ? "page" : m.route._tag === "ActivityLine" ? "location" : "false"
-          const scope = m.route._tag === "Activity" || m.route._tag === "ActivityLine" ? m.route.search.scope : undefined
-          const overviewHref = routes.print(routes.Project({params:{id:r.id}}))
+          const search = projectSearch(m.route)
+          const overviewHref = routes.print(routes.Project({params:{id:r.id}, search}))
+          const activityHref = printActivity(routes.Activity({params:{id:r.id}, search}))
           const recovery = m.route._tag === "ProjectMissing" ? {href:overviewHref, label:"Return to project overview"} :
-            m.route._tag === "ActivityLine" ? {href:activityHref(r.id, scope), label:"Return to activity"} : undefined
-          const rowHref = (line: number) => lineLinks.print(lineLinks.ActivityLine({params: { id:r.id, line }, search: scope === undefined ? {} : { scope }}))
+            m.route._tag === "ActivityLine" ? {href:activityHref, label:"Return to activity"} : undefined
+          const rowHref = (line: number) => lineLinks.print(lineLinks.ActivityLine({params: { id:r.id, line }, search}))
           return h.article(h.h1(r.title),
             h.nav.attr("aria-label","Project sections").children(
               h.a.attr("href",overviewHref).attr("aria-current",m.route._tag==="Project"?"page":"false").children("Overview"),
-              h.a.attr("href",activityHref(r.id, scope)).attr("aria-current",activityCurrent).children("Activity")
+              h.a.attr("href",activityHref).attr("aria-current",activityCurrent).children("Activity")
             ),
             m.phase.child._tag === "Problem" ? problem(m.phase.child, true, recovery) :
               m.phase.child._tag === "Loading" ? h.p.attr("role","status").children(m.phase.child.showCue ? "Loading section…" : "") :
-              m.phase.child._tag === "Line" ? h.h2(m.phase.child.item + " · " + (scope ?? "public")) :
+              m.phase.child._tag === "Line" ? h.h2(m.phase.child.item + " · " + (search.scope ?? "public")) :
               inActivity ? h.section(h.h2("Activity log"), h.ul(r.activity.map((item,index) => h.li(h.a.attr("href",rowHref(index+1)).children(item))))) :
               h.section(h.h2("Overview"), h.p("Owner: " + r.owner)),
             h.button.onMount(actionFocus()).on("click",message.RefreshProject()).children("Refresh project"),

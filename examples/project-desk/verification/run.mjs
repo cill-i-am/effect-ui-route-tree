@@ -67,9 +67,47 @@ try {
   await shown("Project not found")
   assert.equal(await recovery.count(), 0, "A missing project has no project recovery link")
   assert.deepEqual(records, [["/records/41.json", 200], ["/records/41.json", 200], ["/records/42.json", 404]])
+
+  for (const [via, query, scope] of [
+    ["Overview", "?scope=team", "team"],
+    ["Coastal survey", "?scope=team&source=mail", "team"],
+    ["Overview", "?source=mail", "public"]
+  ]) {
+    const start = records.length
+    const search = scope === "team" ? "?scope=team" : ""
+    const line = "/projects/41/activity/entries/1"
+    const title = "Site visit scheduled · " + scope
+    await page.goto(origin + line + query)
+    await shown(title)
+    const retained = await download()
+    const steps = [
+      [via, "/projects/41" + search, "Overview"],
+      ["Activity", "/projects/41/activity" + search, "Activity log"],
+      ["Site visit scheduled", line + search, title]
+    ]
+    for (const [name, path, heading] of steps) {
+      const link = page.getByRole("link", { name, exact: true })
+      assert.equal(await link.getAttribute("href"), path, name + " should carry only the declared scope")
+      await link.press("Enter")
+      await shown(heading)
+      assert.equal(page.url(), origin + path)
+      assert.equal(await download(), retained)
+    }
+    await page.goBack()
+    await shown("Activity log")
+    assert.equal(page.url(), origin + "/projects/41/activity" + search)
+    await page.goBack()
+    await shown("Overview")
+    assert.equal(page.url(), origin + "/projects/41" + search)
+    await page.goBack()
+    await shown(title)
+    assert.equal(page.url(), origin + line + query)
+    assert.equal(await download(), retained)
+    assert.deepEqual(records.slice(start), [["/records/41.json", 200]], "One read across project links and history")
+  }
   assert.deepEqual(errors, [])
   await verifyBodies(root, browser)
-  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
+  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, project scope across tabs and breadcrumbs, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
 } finally {
   try { await browser?.close() } finally { await server.close() }
 }

@@ -22,23 +22,26 @@ const makeBody=(id:string,control:Controls,fails=false)=>Stream.unwrap(Effect.ge
 }))
 const body=(id:string,control:Controls,fails=false,signal?:AbortSignal)=>Stream.toReadableStreamWith(makeBody(id,control,fails),Context.empty(),{strategy:{highWaterMark:0},signal})
 const check=(condition:unknown,message:string)=>{if(!condition)throw Error(message)}
-const same=(actual:unknown,expected:unknown)=>check(JSON.stringify(actual)===JSON.stringify(expected),JSON.stringify({actual,expected}))
+const same=(actual:string[],expected:string[])=>check(
+ actual.length===expected.length&&expected.every((value,index)=>value===actual[index]),JSON.stringify({actual,expected}))
+const sameRead=(actual:ReadableStreamReadResult<string>,expected:ReadableStreamReadResult<string>)=>check(
+ actual.done===expected.done&&actual.value===expected.value,JSON.stringify({actual,expected}))
 const bounded=<A,>(promise:Promise<A>)=>Promise.race([promise,new Promise<never>((_,reject)=>{const timeout=setTimeout(()=>reject(Error("deadline")),1000);void promise.finally(()=>clearTimeout(timeout)).catch(()=>{})})])
 const wait=(d:Deferred.Deferred<void>)=>Effect.runPromise(Deferred.await(d).pipe(Effect.timeout("1 second")))
 const release=(d:Deferred.Deferred<void>)=>Effect.runPromise(Deferred.succeed(d,undefined))
 
 const a=controls(),b=controls(),ra=body("A",a).getReader(),rb=body("B",b).getReader()
-same(await bounded(ra.read()),{done:false,value:"A:1"});same(await bounded(rb.read()),{done:false,value:"B:1"})
+sameRead(await bounded(ra.read()),{done:false,value:"A:1"});sameRead(await bounded(rb.read()),{done:false,value:"B:1"})
 const secondA=ra.read(),secondB=rb.read();await Promise.all([wait(a.started),wait(b.started)])
-await bounded(ra.cancel());same(await bounded(secondA),{done:true});same(closed,["A"])
-await release(b.permit);same(await bounded(secondB),{done:false,value:"B:2"});same(await bounded(rb.read()),{done:true});same(closed,["A","B"])
+await bounded(ra.cancel());sameRead(await bounded(secondA),{done:true,value:undefined});same(closed,["A"])
+await release(b.permit);sameRead(await bounded(secondB),{done:false,value:"B:2"});sameRead(await bounded(rb.read()),{done:true,value:undefined});same(closed,["A","B"])
 
-const c=controls(),rc=body("C",c,true).getReader();same(await bounded(rc.read()),{done:false,value:"C:1"})
+const c=controls(),rc=body("C",c,true).getReader();sameRead(await bounded(rc.read()),{done:false,value:"C:1"})
 const failure=rc.read().then(()=>"unexpected",e=>String(e));await wait(c.started);await release(c.permit)
 check((await bounded(failure)).includes("producer failed"),"Producer failure lost");same(closed,["A","B","C"])
 
 const dControl=controls(),abort=new AbortController(),rd=body("D",dControl,false,abort.signal).getReader()
-same(await bounded(rd.read()),{done:false,value:"D:1"});abort.abort();same(await bounded(rd.read()),{done:true});same(closed,["A","B","C","D"])
+sameRead(await bounded(rd.read()),{done:false,value:"D:1"});abort.abort();sameRead(await bounded(rd.read()),{done:true,value:undefined});same(closed,["A","B","C","D"])
 
 const escaped=await Effect.runPromise(withRouteResult("E",()=>child,{timeout:500},result=>{
  if(result._tag!=="Ready")return Effect.die(new Error(result._tag))

@@ -121,6 +121,48 @@ try {
   }
 
   const link = name => page.getByRole("link", { name, exact: true })
+
+  const focused = locator => locator.evaluate(element => element === document.activeElement)
+  for (const [id, project, missing, target, nextTab] of [
+    [41, "Coastal survey", "activity/entries/8?scope=team", "activity?scope=team", "Site visit scheduled"],
+    [41, "Coastal survey", "retired?source=saved#summary", "", "Activity"],
+    [43, "Harbour survey", "activity/entries/0", "activity", "Planning"]
+  ]) {
+    const start = records.length
+    const base = "/projects/" + id
+    const destination = target ? base + "/" + target : base
+    const recovery = target ? "Return to activity" : "Return to project overview"
+    const section = link(target ? "Activity" : "Overview")
+    const heading = target ? "Activity log" : "Overview"
+    await page.goto(origin + base + "/" + missing)
+    await link(recovery).waitFor()
+    const retained = await download()
+    assert.equal(await link(recovery).getAttribute("href"), destination)
+    for (const name of ["All projects", project, "Overview", "Activity", recovery]) {
+      await page.keyboard.press("Tab")
+      assert.ok(await focused(link(name)), "Tab should reach " + name)
+    }
+    await page.keyboard.press("Enter")
+    await shown(heading)
+    assert.equal(page.url(), origin + destination)
+    assert.ok(await focused(section), recovery + " should focus the retained section link")
+    await page.keyboard.press("Tab")
+    assert.ok(await focused(link(nextTab)), "Tab after recovery should reach " + nextTab)
+    await page.goBack()
+    await link(recovery).waitFor()
+    const refresh = page.getByRole("button", { name: "Refresh project" })
+    await refresh.focus()
+    await page.goForward()
+    await shown(heading)
+    assert.ok(await focused(refresh), "History must not replay the keyboard handoff")
+    await page.goBack()
+    await link(recovery).click()
+    await shown(heading)
+    assert.equal(await focused(section), false, "Pointer recovery must not move focus to the section link")
+    assert.equal(await download(), retained)
+    assert.deepEqual(records.slice(start), [["/records/" + id + ".json", 200]])
+  }
+
   const next = link("Next activity")
   const previous = link("Previous activity")
   for (const scope of ["public", "team"]) {
@@ -188,7 +230,7 @@ try {
   assert.deepEqual(records.slice(start), [["/records/43.json", 200]])
   assert.deepEqual(errors, [])
   await verifyBodies(root, browser)
-  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery, project scope across tabs and breadcrumbs, adjacent activity links and repeated labels, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
+  console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery and keyboard focus, project scope across tabs and breadcrumbs, adjacent activity links and repeated labels, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")
 } finally {
   try { await browser?.close() } finally { await server.close() }
 }

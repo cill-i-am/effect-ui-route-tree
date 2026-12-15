@@ -111,15 +111,21 @@ class RetryRead extends Command.Service<RetryRead>()("desk/retry", {
   args: { ticket: RetryTicket }, success: S.Void
 }) {}
 
-// Transfer focus before keyboard activation removes its own button.
-const actionFocus = Mount.make("desk/action-focus", {}, (button: HTMLButtonElement) =>
+// Move keyboard focus to a retained control before the activated one disappears.
+const actionFocus = Mount.make("desk/action-focus", {}, (control: HTMLElement) =>
   Effect.acquireUseRelease(Effect.sync(() => {
     const activate = (event: MouseEvent) => {
-      if (event.isTrusted && event.detail === 0 && document.activeElement === button)
-        button.closest("main")?.querySelector<HTMLElement>("[data-desk-home]")?.focus({preventScroll: true})
+      if (!event.isTrusted || event.detail !== 0 || document.activeElement !== control) return
+      if (control instanceof HTMLAnchorElement) {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        const sections = control.closest("article")?.querySelectorAll<HTMLAnchorElement>("nav a")
+        Array.from(sections ?? []).find(link => link.href === control.href)?.focus({preventScroll: true})
+      } else {
+        control.closest("main")?.querySelector<HTMLElement>("[data-desk-home]")?.focus({preventScroll: true})
+      }
     }
-    button.addEventListener("click", activate, true)
-    return () => button.removeEventListener("click", activate, true)
+    control.addEventListener("click", activate, true)
+    return () => control.removeEventListener("click", activate, true)
   }), () => Effect.never, dispose => Effect.sync(dispose)).pipe(Effect.as(Component.noop)))
 
 const screen = Html.component({
@@ -153,7 +159,7 @@ const screen = Html.component({
       recovery?: { readonly href: string; readonly label: string }) =>
       h.section(h.div.attr("role","alert").children(nested ? h.h2(issue.message) : h.h1(issue.message)),
         issue.retry ? h.button.onMount(actionFocus()).on("click",message.Retry({ticket:issue.retry})).children("Retry") : null,
-        recovery ? h.a.attr("href", recovery.href).children(recovery.label) : null)
+        recovery ? h.a.attr("href", recovery.href).onMount(actionFocus()).children(recovery.label) : null)
     const content = () => {
       switch (m.phase._tag) {
         case "Loading": return h.p.attr("role","status").children(m.phase.showCue ? "Loading project…" : "")

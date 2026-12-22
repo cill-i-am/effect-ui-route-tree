@@ -12,7 +12,7 @@ const routes = Route.union({
   Project: Route.make("/projects/:id", { params, search: sharedSearch }),
   Activity: Route.make("/projects/:id/activity", { params, search: sharedSearch }),
   ActivityLine: Route.make("/projects/:id/activity/entries/:line", { params: { ...params, line: S.Int }, search: sharedSearch }),
-  ProjectMissing: Route.make("/projects/:id/*", { params }),
+  ProjectMissing: Route.make("/projects/:id/*", { params, search: sharedSearch }),
   InvalidProject: Route.make("/projects/*"),
   Missing: Route.make("/*")
 })
@@ -20,7 +20,7 @@ const lineLinks = routes.subset(["ActivityLine"])
 const printActivity = routes.subset(["Activity"]).print
 type Location = typeof routes.Type
 function projectSearch(route: Location): typeof routes.cases.Project.Type.search {
-  return route._tag === "Project" || route._tag === "Activity" || route._tag === "ActivityLine" ? route.search : {}
+  return "scope" in route.search ? { scope: route.search.scope } : {}
 }
 const record = S.Struct({ id: S.Int, title: S.String, owner: S.String, activity: S.Array(S.String) })
 const available = S.Struct({ record, downloadUrl: S.String })
@@ -32,6 +32,16 @@ const phase = UiSchema.TaggedEnum({
 })
 type DeskCrumb = { readonly label: string; readonly target?: typeof routes.cases.Project.Type }
 
+function activityLabels(items: readonly string[]) {
+  const counts = new Map<string, number>()
+  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1)
+  if (counts.size === items.length) return items
+  const numbered = (item: string, index: number) => `${item} (${index + 1} of ${items.length})`
+  const labels = items.map((item, index) => counts.get(item) === 1 ? item : numbered(item, index))
+  // A record can already contain a name such as "Inspection (2 of 4)".
+  return new Set(labels).size === items.length ? labels : items.map(numbered)
+}
+
 function breadcrumbs(route: Location, state: typeof phase.Type): DeskCrumb[] {
   if (state._tag !== "Open") return []
   const {record} = state.value
@@ -39,7 +49,9 @@ function breadcrumbs(route: Location, state: typeof phase.Type): DeskCrumb[] {
   if (route._tag === "Project" && child._tag === "Ready") return [{label:record.title}]
   const trail: DeskCrumb[] = [{ label: record.title, target: routes.Project({params:{id:record.id}, search:projectSearch(route)}) }]
   if (route._tag === "Activity" && child._tag === "Ready") trail.push({label:"Activity"})
-  if (route._tag === "ActivityLine" && child._tag === "Line") trail.push({label: child.item})
+  if (route._tag === "ActivityLine" && child._tag === "Line") {
+    trail.push({label: activityLabels(record.activity)[route.params.line - 1] ?? child.item})
+  }
   return trail
 }
 
@@ -119,7 +131,9 @@ const actionFocus = Mount.make("desk/action-focus", {}, (control: HTMLElement) =
       if (control instanceof HTMLAnchorElement) {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
         const sections = control.closest("article")?.querySelectorAll<HTMLAnchorElement>("nav a")
-        Array.from(sections ?? []).find(link => link.href === control.href)?.focus({preventScroll: true})
+        Array.from(sections ?? []).find(link =>
+          link.href === control.href || link.ariaCurrent === "location"
+        )?.focus({preventScroll: true})
       } else {
         control.closest("main")?.querySelector<HTMLElement>("[data-desk-home]")?.focus({preventScroll: true})
       }
@@ -177,6 +191,13 @@ const screen = Html.component({
             m.route._tag === "ActivityLine" ? {href:activityHref, label:"Return to activity"} : undefined
           const rowHref = (line: number) => lineLinks.print(lineLinks.ActivityLine({params: { id:r.id, line }, search}))
           const line = m.route._tag === "ActivityLine" && m.phase.child._tag === "Line" ? m.route.params.line : undefined
+          const adjacent = (direction: "Previous" | "Next", target: number) => {
+            const link = h.a.attr("href",rowHref(target))
+            const disappears = target === 1 || target === r.activity.length
+            return h.li.key(direction).children(
+              (disappears ? link.onMount(actionFocus()) : link).children(direction + " activity")
+            )
+          }
           return h.article(h.h1(r.title),
             h.nav.attr("aria-label","Project sections").children(
               h.a.attr("href",overviewHref).attr("aria-current",m.route._tag==="Project"?"page":"false").children("Overview"),
@@ -187,13 +208,13 @@ const screen = Html.component({
               m.phase.child._tag === "Line" ? h.h2(m.phase.child.item + " · " + (search.scope ?? "public")) :
               inActivity ? h.section(h.h2("Activity log"),
                 r.activity.length === 0 ? h.p("No activity yet.") :
-                  h.ul(r.activity.map((item,index) => h.li(h.a.attr("href",rowHref(index+1)).children(item))))) :
+                  h.ul(activityLabels(r.activity).map((label,index) => h.li(h.a.attr("href",rowHref(index+1)).children(label))))) :
               h.section(h.h2("Overview"), h.p("Owner: " + r.owner)),
             line !== undefined ? h.p.attr("role","status").children("Activity " + line + " of " + r.activity.length) : null,
             line !== undefined && r.activity.length > 1 ? h.nav.attr("aria-label","Activity entries").children(
               h.ul(
-                line > 1 ? h.li(h.a.attr("href",rowHref(line - 1)).children("Previous activity")) : null,
-                line < r.activity.length ? h.li(h.a.attr("href",rowHref(line + 1)).children("Next activity")) : null
+                line > 1 ? adjacent("Previous",line - 1) : null,
+                line < r.activity.length ? adjacent("Next",line + 1) : null
               )
             ) : null,
             h.button.onMount(actionFocus()).on("click",message.RefreshProject()).children("Refresh project"),

@@ -82,17 +82,19 @@ try {
   assert.equal(await recovery.count(), 0, "A missing project has no project recovery link")
   assert.deepEqual(records, [["/records/41.json", 200], ["/records/41.json", 200], ["/records/42.json", 404]])
 
-  for (const [via, query, scope] of [
-    ["Overview", "?scope=team", "team"],
-    ["Coastal survey", "?scope=team&source=mail", "team"],
-    ["Overview", "?source=mail", "public"]
+  const line = "/projects/41/activity/entries/1"
+  for (const [source, via, scope] of [
+    [line + "?scope=team", "Overview", "team"],
+    [line + "?scope=team&source=mail", "Coastal survey", "team"],
+    [line + "?source=mail", "Overview", "public"],
+    ["/projects/41/retired?scope=team&source=saved#summary", "Return to project overview", "team"]
   ]) {
     const start = records.length
     const search = scope === "team" ? "?scope=team" : ""
-    const line = "/projects/41/activity/entries/1"
     const title = "Site visit scheduled · " + scope
-    await page.goto(origin + line + query)
-    await shown(title)
+    const initialHeading = via === "Return to project overview" ? "Project section not found" : title
+    await page.goto(origin + source)
+    await shown(initialHeading)
     const retained = await download()
     const steps = [
       [via, "/projects/41" + search, "Overview"],
@@ -114,8 +116,8 @@ try {
     await shown("Overview")
     assert.equal(page.url(), origin + "/projects/41" + search)
     await page.goBack()
-    await shown(title)
-    assert.equal(page.url(), origin + line + query)
+    await shown(initialHeading)
+    assert.equal(page.url(), origin + source)
     assert.equal(await download(), retained)
     assert.deepEqual(records.slice(start), [["/records/41.json", 200]], "One read across project links and history")
   }
@@ -207,7 +209,6 @@ try {
     assert.deepEqual(records.slice(start), [["/records/41.json", 200]], "Adjacent entries share the project read")
   }
 
-  const start = records.length
   const inspection = line => origin + "/projects/43/activity/entries/" + line + "?scope=team"
   const checkInspection = async line => {
     await page.waitForURL(inspection(line))
@@ -215,6 +216,24 @@ try {
     await page.getByRole("status").filter({ hasText: "Activity " + line + " of 4" }).waitFor()
     assert.equal(await page.getByRole("status").textContent(), "Activity " + line + " of 4")
   }
+  for (const [first, direction, step, opposite] of [[1, next, 1, previous], [4, previous, -1, next]]) {
+    const reads = records.length
+    await page.goto(inspection(first))
+    await direction.focus()
+    for (const count of [1, 2]) {
+      await page.keyboard.press("Enter")
+      await checkInspection(first + count * step)
+      assert.ok(await focused(direction), "Inserting the other direction must not reverse keyboard focus")
+    }
+    await page.keyboard.press("Enter")
+    await page.waitForURL(inspection(first + 3 * step))
+    await shown(step > 0 ? "Sign-off · team" : "Planning · team")
+    assert.ok(await focused(link("Activity")), "At the end of the list, focus returns to Activity")
+    await page.keyboard.press("Tab")
+    assert.ok(await focused(opposite))
+    assert.deepEqual(records.slice(reads), [["/records/43.json", 200]])
+  }
+  const start = records.length
   await page.goto(inspection(2))
   await checkInspection(2)
   await next.press("Enter")
@@ -227,6 +246,18 @@ try {
   await link("Activity").press("Enter")
   await shown("Activity log")
   assert.equal(await page.getByRole("status").count(), 0)
+  const rows = page.getByRole("article").getByRole("list").getByRole("link")
+  assert.deepEqual(await rows.allInnerTexts(),
+    ["Planning", "Inspection (2 of 4)", "Inspection (3 of 4)", "Sign-off"],
+    "Repeated activities must be distinguishable before opening them")
+  for (const line of [2, 3]) {
+    const label = "Inspection (" + line + " of 4)"
+    await link(label).press("Enter")
+    await checkInspection(line)
+    assert.equal(await page.title(), label + " · Harbour survey · Project desk")
+    await page.goBack()
+    await shown("Activity log")
+  }
   assert.deepEqual(records.slice(start), [["/records/43.json", 200]])
   assert.deepEqual(errors, [])
   await verifyBodies(root, browser)

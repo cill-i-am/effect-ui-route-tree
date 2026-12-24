@@ -123,13 +123,16 @@ class RetryRead extends Command.Service<RetryRead>()("desk/retry", {
   args: { ticket: RetryTicket }, success: S.Void
 }) {}
 
+const unmodified = (event: MouseEvent | KeyboardEvent) =>
+  !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+
 // Move keyboard focus to a retained control before the activated one disappears.
 const actionFocus = Mount.make("desk/action-focus", {}, (control: HTMLElement) =>
   Effect.acquireUseRelease(Effect.sync(() => {
     const activate = (event: MouseEvent) => {
       if (!event.isTrusted || event.detail !== 0 || document.activeElement !== control) return
       if (control instanceof HTMLAnchorElement) {
-        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (!unmodified(event)) return
         const sections = control.closest("article")?.querySelectorAll<HTMLAnchorElement>("nav a")
         Array.from(sections ?? []).find(link =>
           link.href === control.href || link.ariaCurrent === "location"
@@ -140,6 +143,47 @@ const actionFocus = Mount.make("desk/action-focus", {}, (control: HTMLElement) =
     }
     control.addEventListener("click", activate, true)
     return () => control.removeEventListener("click", activate, true)
+  }), () => Effect.never, dispose => Effect.sync(dispose)).pipe(Effect.as(Component.noop)))
+
+// The URL and focus can advance before the desk updates its links. A held
+// Enter belongs to the original activation, even after the link changes.
+const projectKeys = Mount.make("desk/project-keys", {}, (article: HTMLElement) =>
+  Effect.acquireUseRelease(Effect.sync(() => {
+    const burstMs = 16
+    const bounceMs = 5
+    let pending: {
+      readonly source: HTMLAnchorElement
+      readonly focus: Element | null
+      readonly started: number
+      released?: number
+    } | undefined
+    const follow = (event: MouseEvent) => {
+      const source = event.target
+      pending = event.isTrusted && event.detail === 0 && unmodified(event) &&
+        source instanceof HTMLAnchorElement && !source.hasAttribute("download")
+        ? { source, focus: document.activeElement, started: event.timeStamp } : undefined
+    }
+    const enter = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || !unmodified(event) || !pending || event.target !== pending.focus) return
+      if (event.type === "keyup") {
+        pending.released = event.timeStamp
+        return
+      }
+      const { source, started, released } = pending
+      const stale = article.contains(source) && source.href === location.href && source.ariaCurrent !== "page"
+      // Releasing a long press must not swallow a fresh Enter on the new target.
+      const bounce = released !== undefined && event.timeStamp - released < bounceMs &&
+        event.timeStamp - started < burstMs
+      if (event.repeat || stale || bounce) event.preventDefault()
+    }
+    article.addEventListener("click", follow)
+    article.addEventListener("keydown", enter)
+    article.addEventListener("keyup", enter)
+    return () => {
+      article.removeEventListener("click", follow)
+      article.removeEventListener("keydown", enter)
+      article.removeEventListener("keyup", enter)
+    }
   }), () => Effect.never, dispose => Effect.sync(dispose)).pipe(Effect.as(Component.noop)))
 
 const screen = Html.component({
@@ -198,7 +242,7 @@ const screen = Html.component({
               (disappears ? link.onMount(actionFocus()) : link).children(direction + " activity")
             )
           }
-          return h.article(h.h1(r.title),
+          return h.article.onMount(projectKeys()).children(h.h1(r.title),
             h.nav.attr("aria-label","Project sections").children(
               h.a.attr("href",overviewHref).attr("aria-current",m.route._tag==="Project"?"page":"false").children("Overview"),
               h.a.attr("href",activityHref).attr("aria-current",activityCurrent).children("Activity")

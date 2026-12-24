@@ -167,6 +167,79 @@ try {
 
   const next = link("Next activity")
   const previous = link("Previous activity")
+  // Hold the browser's next UI task while Chrome delivers two real Enter presses.
+  // The URL changes synchronously, but the original activity links are still on screen.
+  for (const [id, label, title, focus] of [
+    [41, "Site visit scheduled", "Survey brief approved", "Activity"],
+    [43, "Planning", "Inspection", "Next activity"]
+  ]) {
+    const offset = records.length
+    const base = origin + "/projects/" + id + "/activity/entries/"
+    const saved = base + "1?scope=team&source=saved#summary"
+    await page.goto(saved)
+    await shown(label + " · team")
+    await next.focus()
+    const retained = await download()
+    await page.evaluate(() => {
+      const gate = Promise.withResolvers()
+      const post = scheduler.postTask.bind(scheduler)
+      scheduler.postTask = (task, options) => gate.promise.then(() => post(task, options))
+      const clicks = []
+      const track = event => clicks.push(event.target.textContent)
+      document.addEventListener("click", track, true)
+      window.resumeDesk = () => {
+        document.removeEventListener("click", track, true)
+        delete scheduler.postTask
+        gate.resolve()
+        return clicks
+      }
+    })
+    let activations
+    try {
+      await page.keyboard.press("Enter")
+      assert.equal(page.url(), base + "2?scope=team")
+      assert.equal(await page.getByRole("status").textContent(), "Activity 1 of " + (id === 41 ? 2 : 4))
+      await page.keyboard.press("Enter")
+    } finally {
+      activations = await page.evaluate(() => window.resumeDesk())
+    }
+    assert.deepEqual(activations, ["Next activity"], "Enter must not reactivate the old link or its focus handoff")
+    await shown(title + " · team")
+    assert.equal(page.url(), base + "2?scope=team")
+    assert.ok(await focused(link(focus)))
+    await page.goBack()
+    await shown(label + " · team")
+    assert.equal(page.url(), saved)
+
+    // WebKit can activate the new target on auto-repeat. Chrome may skip that
+    // click on its own, so also check that the desk cancels the repeated key.
+    await next.focus()
+    await page.keyboard.down("Enter")
+    await shown(title + " · team")
+    assert.ok(await focused(link(focus)))
+    const observed = await page.evaluateHandle(() => {
+      const keys = []
+      document.addEventListener("keydown", e => keys.push([e.key, e.repeat, e.defaultPrevented]), {once: true})
+      return keys
+    })
+    // The key is still down. Repeat it, release, then immediately press again.
+    await page.keyboard.press("Enter", {delay: 80})
+    assert.equal(page.url(), base + "2?scope=team")
+    await page.keyboard.press("Enter")
+    assert.deepEqual(await observed.jsonValue(), [["Enter", true, true]], "A held Enter must not follow the new target")
+    await observed.dispose()
+    await page.waitForURL(id === 41 ? origin + "/projects/41/activity?scope=team" : base + "3?scope=team")
+    assert.ok(await focused(link(focus)))
+    await page.goBack()
+    await page.waitForURL(base + "2?scope=team")
+    await shown(title + " · team")
+    await page.goBack()
+    await shown(label + " · team")
+    assert.equal(page.url(), saved)
+    assert.equal(await download(), retained)
+    assert.deepEqual(records.slice(offset), [["/records/" + id + ".json", 200]])
+  }
+
   for (const scope of ["public", "team"]) {
     const start = records.length
     const search = scope === "team" ? "?scope=team" : ""

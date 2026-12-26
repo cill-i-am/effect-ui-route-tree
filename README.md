@@ -28,18 +28,19 @@ A single Route Tree observer selects **one lineage**, not two concurrently mount
 
 ## Run Project Desk from a source checkout
 
-Run these commands from the root of a [source checkout](https://github.com/cill-i-am/effect-ui-route-tree). Project Desk builds and installs a tarball from that checkout and uses the same peer pins.
+Run these commands together from the root of a [source checkout](https://github.com/cill-i-am/effect-ui-route-tree). `npm test` builds Route Tree. The package check then verifies a tarball of that same build for Project Desk to install with the pinned peers.
 
 ```sh
-npm ci
-npm test
-mkdir -p examples/project-desk/vendor
-archive=$(npm pack --silent --pack-destination examples/project-desk/vendor)
-mv "examples/project-desk/vendor/$archive" examples/project-desk/vendor/route-tree.tgz
-cd examples/project-desk
-npm install --package-lock-only --ignore-scripts ./vendor/route-tree.tgz
-npm ci
-npm run build
+vendor=examples/project-desk/vendor
+npm ci &&
+npm test &&
+mkdir -p "$vendor" &&
+node scripts/check-pack.mjs "$vendor" &&
+mv "$vendor/candidate.tgz" "$vendor/route-tree.tgz" &&
+cd examples/project-desk &&
+npm install --package-lock-only --ignore-scripts ./vendor/route-tree.tgz &&
+npm ci &&
+npm run build &&
 npm run dev
 ```
 

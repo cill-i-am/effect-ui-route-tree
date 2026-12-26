@@ -40,28 +40,31 @@ async function buildEffect(entry) {
   }
   return result.outputFiles[0].contents
 }
-const effect = await buildEffect("effect-app.ts")
-const independent = await buildEffect("effect-independent-app.ts")
-const tanstack = await build({ ...buildOptions, entryPoints: ["tanstack-app.tsx"] })
-const bundles = { effect, "effect-independent": independent, tanstack: tanstack.outputFiles[0].contents }
-const sizes = Object.fromEntries(Object.entries(bundles).map(([name, bytes]) => [name, {
+const bundles = {}
+for (const engine of mode === "negative" ? [negativeEngine] : engines) {
+  bundles[engine] = engine === "tanstack"
+    ? (await build({ ...buildOptions, entryPoints: ["tanstack-app.tsx"] })).outputFiles[0].contents
+    : await buildEffect(`${engine}-app.ts`)
+}
+const sizes = mode === "negative" ? undefined : Object.fromEntries(Object.entries(bundles).map(([name, bytes]) => [name, {
   raw: bytes.length, gzip: gzipSync(bytes).length, brotli: brotliCompressSync(bytes).length
 }]))
+const viewport = { width: 1280, height: 720 }
 const executablePath = process.env.CHROMIUM_EXECUTABLE ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 const browser = await chromium.launch({ executablePath, headless: true })
-const evidence = { protocol: 2, mode, startedAt, environment: {
-  base: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-  node: process.version, npm: execFileSync("npm", ["--version"], { encoding: "utf8" }).trim(),
-  chromium: browser.version(), os: platform(), release: release(), arch: arch(),
-  cpu: cpus()[0]?.model, logicalCpus: cpus().length, ramBytes: totalmem(),
-  headless: true, network: "unthrottled loopback HTTP; 20 ms programmed response delay per API request",
-  viewport: { width: 1280, height: 720 }
-}, sizes, warmup: [], baseline: [], holdout: [] }
 try {
   if (mode === "negative") {
     await trial(negativeEngine, "summary", true)
     assert.fail("Negative unexpectedly passed")
   }
+  const evidence = { protocol: 2, mode, startedAt, environment: {
+    base: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
+    node: process.version, npm: execFileSync("npm", ["--version"], { encoding: "utf8" }).trim(),
+    chromium: browser.version(), os: platform(), release: release(), arch: arch(),
+    cpu: cpus()[0]?.model, logicalCpus: cpus().length, ramBytes: totalmem(),
+    headless: true, network: "unthrottled loopback HTTP; 20 ms programmed response delay per API request",
+    viewport
+  }, sizes, warmup: [], baseline: [], holdout: [] }
   // Every complete six-block cycle uses all permutations exactly once. Each
   // arm occupies every position equally and both transition directions balance.
   const [a, b, c] = engines
@@ -109,7 +112,7 @@ async function trial(engine, leaf, duplicate) {
     res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><meta charset="utf-8"><main></main>${duplicate ? '<script>fetch("/api/workspace")</script>' : ''}<script type="module" src="/app.js"></script>`)
   })
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
-  const context = await browser.newContext({ viewport: evidence.environment.viewport, serviceWorkers: "block" })
+  const context = await browser.newContext({ viewport, serviceWorkers: "block" })
   try {
     const page = await context.newPage()
     page.setDefaultTimeout(8000)

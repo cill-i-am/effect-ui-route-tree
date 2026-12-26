@@ -62,17 +62,17 @@ test("the public preload recipe keeps HTTP failure typed through a same-entry Re
     const files = [["preview-recovery.mts", recipe], ["wrapped-exit.mts", wrapped]].map(([name, code]) => {
       const file = join(dir, name)
       writeFileSync(file, code + "\n")
-      for (const exact of [true, false]) {
-        const compiled = spawnSync(process.execPath, [tsc, "--ignoreConfig", "--noEmit", "--strict",
-          "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes", String(exact), "--skipLibCheck", "false",
-          "--verbatimModuleSyntax", "--target", "ES2023", "--module", "NodeNext", "--moduleResolution", "NodeNext", file],
-        { cwd: dir, encoding: "utf8", timeout: 5000 })
-        assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr)
-      }
-      return pathToFileURL(file).href
+      return file
     })
-    const correct = await import(files[0])
-    const wrong = await import(files[1])
+    for (const exact of [true, false]) {
+      const compiled = spawnSync(process.execPath, [tsc, "--ignoreConfig", "--noEmit", "--strict",
+        "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes", String(exact), "--skipLibCheck", "false",
+        "--verbatimModuleSyntax", "--target", "ES2023", "--module", "NodeNext", "--moduleResolution", "NodeNext", ...files],
+      { cwd: dir, encoding: "utf8", timeout: 5000 })
+      assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr)
+    }
+    const correct = await import(pathToFileURL(files[0]).href)
+    const wrong = await import(pathToFileURL(files[1]).href)
     const primary = await observe(correct.recoverPreview, 1, [503, 503, 200])
     const holdout = await observe(correct.recoverPreview, 7, [503, 200])
     const negative = await observe(wrong.recoverPreview, 1, [503, 200])

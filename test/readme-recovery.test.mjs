@@ -30,22 +30,27 @@ function coldConsumer(body){
   mkdirSync(join(dir,"node_modules"))
   symlinkSync(root,join(dir,"node_modules","effect-ui-route-tree"),"junction")
   const file=(name,text)=>{const path=join(dir,`${name}.mts`);writeFileSync(path,text);return path}
-  const compile=(path,exact=true)=>spawnSync(process.execPath,[tsc,"--ignoreConfig","--noEmit","--strict","--noUncheckedIndexedAccess",
+  const compile=(path,exact=true,...related)=>spawnSync(process.execPath,[tsc,"--ignoreConfig","--noEmit","--strict","--noUncheckedIndexedAccess",
    "--exactOptionalPropertyTypes",String(exact),"--skipLibCheck","--verbatimModuleSyntax","--target","ES2023",
-   "--module","NodeNext","--moduleResolution","NodeNext",path],{cwd:dir,encoding:"utf8"})
+   "--module","NodeNext","--moduleResolution","NodeNext",path,...related],{cwd:dir,encoding:"utf8"})
   body({file,compile,dir})
  }finally{rmSync(dir,{recursive:true,force:true})}
 }
-function assertCompiles(compile,path){
+// Share one compiler program per mode for valid .mts modules in the same consumer.
+// Expected type errors still compile alone so each diagnostic has a single source.
+function assertCompiles(compile,path,...related){
  for(const exact of [true,false]){
-  const result=compile(path,exact)
+  const result=compile(path,exact,...related)
   assert.equal(result.status,0,result.stdout+result.stderr)
  }
 }
 
 test("the live-sections recipe refreshes only Activity under an external project owner",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Refresh one of two live sections"),path=file("desk",code)
- assertCompiles(compile,path)
+ const wrong=code.replace("target.refresh(activity.id,","target.refresh(notes.id,")
+ assert.notEqual(wrong,code,"the negative must change the target ID")
+ const negative=file("desk-wrong-section",wrong)
+ assertCompiles(compile,path,negative)
  const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.equal(result.status,0,result.stdout+result.stderr)
  const {events,...outcome}=JSON.parse(result.stdout)
@@ -53,10 +58,6 @@ test("the live-sections recipe refreshes only Activity under an external project
  for(const [event,count] of [["guard:project",1],["open:project",1],["guard:notes",1],["open:notes",1],["close:notes",1],
   ["guard:activity",3],["open:activity",2],["close:activity",2],["close:project",1]])assert.equal(events.filter(x=>x===event).length,count,event)
  assert.equal(events.at(-1),"close:project")
- const wrong=code.replace("target.refresh(activity.id,","target.refresh(notes.id,")
- assert.notEqual(wrong,code,"the negative must change the target ID")
- const negative=file("desk-wrong-section",wrong)
- assertCompiles(compile,negative)
  const rejected=spawnSync(process.execPath,[negative],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.notEqual(rejected.status,0)
  assert.match(rejected.stderr,/Activity refresh ended: Rejected/)
@@ -64,7 +65,8 @@ test("the live-sections recipe refreshes only Activity under an external project
 
 test("parent filter deep links preserve each sibling's required child search",()=>coldConsumer(({file,compile,dir})=>{
  const code=readFileSync(join(root,"test/parent-filter-case.mts"),"utf8"),path=file("parent-filter",code)
- assertCompiles(compile,path)
+ const lost=file("parent-filter-lost-edition",code.replace("edition:r.search.edition","edition:1"))
+ assertCompiles(compile,path,lost)
  const run=path=>spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
  const result=run(path)
  assert.equal(result.status,0,result.stdout+result.stderr)
@@ -78,8 +80,6 @@ test("parent filter deep links preserve each sibling's required child search",()
   assert.notEqual(error.status,0)
   assert.match(error.stdout+error.stderr,/Review[\s\S]*Report/)
  }
- const lost=file("parent-filter-lost-edition",code.replace("edition:r.search.edition","edition:1"))
- assertCompiles(compile,lost)
  const failure=run(lost)
  assert.notEqual(failure.status,0)
  assert.match(failure.stderr,/edition/)
@@ -106,7 +106,9 @@ test("buffered Node responses preserve tagged route errors and render independen
 test("nested dependent Layers close their service requirements after admission",()=>coldConsumer(({file,compile,dir})=>{
  const code=readFileSync(join(root,"test/dependent-layer-case.mts"),"utf8")
  const path=file("dependent-layer",code)
- assertCompiles(compile,path)
+ const example=readme.split("extend the project-source declaration above with an edition-specific provider:")[1]?.match(/\n```ts\n([\s\S]*?)\n```/)?.[1]
+ assert.ok(example)
+ assertCompiles(compile,path,file("edition-provider",snippet("Provide a route-owned service")+"\n"+example))
  const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8"})
  assert.equal(result.status,0,result.stdout+result.stderr)
  assert.deepEqual(JSON.parse(result.stdout),{values:[["7/7:2",null],[null,"8:ga"]],events:["catalog+7","detail+2","detail-2","catalog-7","catalog+8","catalog-8"]})
@@ -119,9 +121,6 @@ test("nested dependent Layers close their service requirements after admission",
   assert.match(diagnostics,/Type '"Team"' is not assignable to type '"Archive"'/)
   assert.match(diagnostics,/Type 'Detail' is not assignable to type 'never'/)
  }
- const example=readme.split("extend the project-source declaration above with an edition-specific provider:")[1]?.match(/\n```ts\n([\s\S]*?)\n```/)?.[1]
- assert.ok(example)
- assertCompiles(compile,file("edition-provider",snippet("Provide a route-owned service")+"\n"+example))
 }))
 
 test("the documented independent features keep the same local segment label and exact frame ownership",()=>coldConsumer(({file,compile,dir})=>{
@@ -255,9 +254,12 @@ test("the documented native anchors distinguish exact report from containing pro
 test("the typed search retention example preserves only permitted filters and native history",()=>coldConsumer(({file,compile,dir})=>{
  const documented=readme.split("\n### Carry selected search fields between routes\n")[1]?.match(/\n```ts\n([\s\S]*?)\n```/)?.[1]
  assert.ok(documented)
- const excerpt=file("documented-retention",documented);assertCompiles(compile,excerpt)
+ const excerpt=file("documented-retention",documented)
  const code=readFileSync(join(root,"test","search-retention-case.mts"),"utf8"),path=file("retain-search",code)
- assertCompiles(compile,path)
+ const wrong=code.replace("filter:from.search.filter,edition}})","filter:from.search.filter,edition:from.search.edition}})")
+ assert.notEqual(wrong,code)
+ const stale=file("stale-edition",wrong)
+ assertCompiles(compile,excerpt,path,stale)
  const run=path=>spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
  const printed=run(excerpt);assert.equal(printed.status,0,printed.stdout+printed.stderr);assert.equal(printed.stdout.trim(),"/project/7/report/A?filter=open&edition=2")
  const result=run(path);assert.equal(result.status,0,result.stdout+result.stderr)
@@ -265,9 +267,6 @@ test("the typed search retention example preserves only permitted filters and na
   {canonical:"/project/7/report/A?filter=open&edition=2",defaultCanonical:"/project/7/report/B?edition=3",back:"/project/7/list?edition=9",reads:["A:2","B:3"],invalid:"NotFound"},
   {holdout:"/archive/%C3%89t%C3%A9/entry/new?language=ga&revision=4",default:"/archive/%C3%89t%C3%A9/entry/new?revision=4",back:"/archive/%C3%89t%C3%A9?language=ga&draft=old",malformed:"NotFound"}
  ])
- const wrong=code.replace("filter:from.search.filter,edition}})","filter:from.search.filter,edition:from.search.edition}})")
- assert.notEqual(wrong,code)
- const stale=file("stale-edition",wrong);assertCompiles(compile,stale)
  const rejected=run(stale);assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/edition/)
 }))
 
@@ -357,14 +356,13 @@ test("holdout: request-scoped providers build separately even when both requests
 test("the documented server recipe keeps a borrowed handle alive through body consumption",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Render inside a request scope")
  const path=file("server",code)
- assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
- assert.deepEqual(JSON.parse(result.stdout),{buffered:"Report A",streamed:["Report B"],releases:["A","B"]})
  const escaped=code.replace("return yield* Stream.runCollect(body)","return body").replace("streamed: yield* streamed","streamed: yield* Stream.runCollect(yield* streamed)")
  assert.notEqual(escaped,code)
  const misuse=file("escaped",escaped)
- assertCompiles(compile,misuse)
+ assertCompiles(compile,path,misuse)
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ assert.deepEqual(JSON.parse(result.stdout),{buffered:"Report A",streamed:["Report B"],releases:["A","B"]})
  const rejected=spawnSync(process.execPath,[misuse],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.notEqual(rejected.status,0)
  assert.match(rejected.stderr,/Report handle is closed/)
@@ -383,7 +381,12 @@ test("the Describe a branch recipe reloads the keyed child, retains the project 
  const code=snippet("Describe a branch")
  const probe=readFileSync(join(root,"test/describe-branch-probe.txt"),"utf8")
  const path=file("describe",code+"\n"+probe)
- assertCompiles(compile,path)
+ const constant=code.replace(/\.fromDeps\(project, "activity", \{[\s\S]*?\n\}\)/,
+  '.child(project, "activity", () => "", (route, downloadUrl) => Effect.succeed({ line: route.params.line, downloadUrl }))')
+ assert.notEqual(constant,code,"the constant-key control must replace the child definition")
+ const stalePath=file("describe-constant-key",constant+"\n"+probe)
+ const holdout=file("survey-holdout",readFileSync(join(root,"test/describe-branch-holdout.mts"),"utf8"))
+ assertCompiles(compile,path,stalePath,holdout)
  const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.equal(result.status,0,result.stdout+result.stderr)
  const observed=JSON.parse(result.stdout)
@@ -391,11 +394,6 @@ test("the Describe a branch recipe reloads the keyed child, retains the project 
   visited:["/projects/41/activity/1","/projects/41/activity/2","/projects/41","/projects/41/activity/2","/projects/42/activity/2"],
   lines:[1,2,null,2,2],shared:true,downloadWhileRetained:"41",released:true,newDownload:"42",
   denial:"Forbidden",owner:"project",noParent:true,noChild:true})
- const constant=code.replace(/\.fromDeps\(project, "activity", \{[\s\S]*?\n\}\)/,
-  '.child(project, "activity", () => "", (route, downloadUrl) => Effect.succeed({ line: route.params.line, downloadUrl }))')
- assert.notEqual(constant,code,"the constant-key control must replace the child definition")
- const stalePath=file("describe-constant-key",constant+"\n"+probe)
- assertCompiles(compile,stalePath)
  const stale=spawnSync(process.execPath,[stalePath],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.equal(stale.status,0,stale.stdout+stale.stderr)
  assert.deepEqual(JSON.parse(stale.stdout),{...observed,lines:[1,1,null,2,2]})
@@ -417,8 +415,6 @@ test("the Describe a branch recipe reloads the keyed child, retains the project 
   assert.match(rejected.stdout+rejected.stderr,/TS2345/)
   assert.match(rejected.stdout+rejected.stderr,/Type '"Project"' is not assignable to type '"Activity"'/)
  }
- const holdout=file("survey-holdout",readFileSync(join(root,"test/describe-branch-holdout.mts"),"utf8"))
- assertCompiles(compile,holdout)
  const checked=spawnSync(process.execPath,[holdout],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.equal(checked.status,0,checked.stdout+checked.stderr)
  assert.deepEqual(JSON.parse(checked.stdout).events,["guard:Été","open:Été","read:Été:7:deep","close:Été","guard:closed","guard:Été","open:Été","close:Été"])
@@ -609,7 +605,10 @@ test("holdout: releasing one editor block does not bypass a second owner or ackn
 
 test("the dirty editor presentation recipe preserves record identity and rejects an identity patch",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Change presentation search while an editor is dirty"),path=file("panel",code)
- assertCompiles(compile,path)
+ const wider=code.replace('const changed = yield* changePanel(router, initial, {panel: "notes"})','const wider: Edit["search"] = {panel: "notes", edition: 2}\n  const changed = yield* changePanel(router, initial, wider)')
+ assert.notEqual(wider,code)
+ const widened=file("wider",wider)
+ assertCompiles(compile,path,widened)
  const run=path=>spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
  const result=run(path),expected={changed:"navigated",other:"blocked",panel:"notes",edition:1,record:"7:1",reads:["7:1"]}
  assert.equal(result.status,0,result.stdout+result.stderr);assert.deepEqual(JSON.parse(result.stdout),expected)
@@ -619,9 +618,6 @@ test("the dirty editor presentation recipe preserves record identity and rejects
   const error=compile(file(`identity-patch-${exact}`,wrong),exact)
   assert.notEqual(error.status,0);assert.match(error.stdout+error.stderr,/edition/)
  }
- const wider=code.replace('const changed = yield* changePanel(router, initial, {panel: "notes"})','const wider: Edit["search"] = {panel: "notes", edition: 2}\n  const changed = yield* changePanel(router, initial, wider)')
- assert.notEqual(wider,code)
- const widened=file("wider",wider);assertCompiles(compile,widened)
  const safe=run(widened);assert.equal(safe.status,0,safe.stdout+safe.stderr);assert.deepEqual(JSON.parse(safe.stdout),expected)
  const unsafe=run(file("unsafe-forward",wider.replace("{panel: patch.panel}, {history:","patch, {history:")))
  assert.equal(unsafe.status,0,unsafe.stdout+unsafe.stderr);assert.equal(JSON.parse(unsafe.stdout).edition,2)
@@ -729,20 +725,21 @@ test("primary: documented typed boundary helper selects a pending detail and dis
 
 test("holdout: an ancestor's matching reason and a generic child Unavailable do not qualify for local Retry",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Render the owning pending or failure boundary")
- const run=(name,helper)=>{
-  const path=file(name,helper+"\n"+boundaryHoldout)
-  assertCompiles(compile,path)
+ const noOwner=code.replace("boundary.segment === detailId && isRetryableRead(boundary.issue)","isRetryableRead(boundary.issue)")
+ assert.notEqual(noOwner,code)
+ const tagOnly=code.replace("boundary.segment === detailId && isRetryableRead(boundary.issue)",'boundary.segment === detailId && boundary.issue._tag === "Unavailable"')
+ assert.notEqual(tagOnly,code)
+ const fixture=(name,helper)=>file(name,helper+"\n"+boundaryHoldout)
+ const archive=fixture("archive",code), missingOwner=fixture("missing-owner",noOwner), missingReason=fixture("missing-reason",tagOnly)
+ assertCompiles(compile,archive,missingOwner,missingReason)
+ const run=path=>{
   const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
   assert.equal(result.status,0,result.stdout+result.stderr)
   return JSON.parse(result.stdout)
  }
- const correct=run("archive",code)
+ const correct=run(archive)
  assert.deepEqual(correct,{guardFailure:{tag:"Failure",segment:"permission",issue:"Unavailable",owner:"Été",permission:false,reads:0},
   genericFailure:{tag:"Failure",segment:"event",issue:"Unavailable",owner:"Été",permission:true,reads:1},parentReads:1})
- const noOwner=code.replace("boundary.segment === detailId && isRetryableRead(boundary.issue)","isRetryableRead(boundary.issue)")
- assert.notEqual(noOwner,code)
- assert.equal(run("missing-owner",noOwner).guardFailure.tag,"Retryable")
- const tagOnly=code.replace("boundary.segment === detailId && isRetryableRead(boundary.issue)",'boundary.segment === detailId && boundary.issue._tag === "Unavailable"')
- assert.notEqual(tagOnly,code)
- assert.equal(run("missing-reason",tagOnly).genericFailure.tag,"Retryable")
+ assert.equal(run(missingOwner).guardFailure.tag,"Retryable")
+ assert.equal(run(missingReason).genericFailure.tag,"Retryable")
 }))

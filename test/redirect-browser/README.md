@@ -25,18 +25,24 @@ Each trace checks actual route selection, sequence, dispatch writes, finalizers,
 Run from the root of an isolated checkout with Node 26.13.1 and npm 11.20.0. Use a fresh local runtime directory for npm and Chrome, rather than a user cache or profile:
 
 ```sh
-repo_dir="$PWD"
+set -eu
+repo_dir="$(pwd -P)"
+test "$(git rev-parse --show-toplevel)" = "$repo_dir"
+test -f package.json && test ! -L package.json || exit 1
 runtime_dir="$(mktemp -d)"
 mkdir -p "$runtime_dir/home" "$runtime_dir/cache"
+export HOME="$runtime_dir/home" npm_config_cache="$runtime_dir/cache"
 test "$(npm prefix)" = "$repo_dir" || exit 1
-env HOME="$runtime_dir/home" npm_config_cache="$runtime_dir/cache" npm ci --ignore-scripts --no-audit --no-fund
-env HOME="$runtime_dir/home" npm_config_cache="$runtime_dir/cache" npm test
+npm --prefix "$(pwd -P)" ci --ignore-scripts --no-audit --no-fund
+npm --prefix "$repo_dir" test
 cd test/redirect-browser
+test "$(pwd -P)" = "$repo_dir/test/redirect-browser"
+test -f package.json && test ! -L package.json || exit 1
 test "$(npm prefix)" = "$repo_dir/test/redirect-browser" || exit 1
-env HOME="$runtime_dir/home" npm_config_cache="$runtime_dir/cache" npm ci --ignore-scripts --no-audit --no-fund
+npm --prefix "$(pwd -P)" ci --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/tsc -p tsconfig.json
 ./node_modules/.bin/tsc -p tsconfig.json --exactOptionalPropertyTypes false
-env HOME="$runtime_dir/home" node run.mjs all
+node run.mjs all
 ```
 
 `CHROMIUM_EXECUTABLE` may point to a compatible installed Chromium binary. The default is the macOS Chrome application. The fixture links the just-built package through its export map and resolves each peer from the fixture's single pinned installation, asserting the resulting bundle inputs. This is separate from testing the exact release tarball in a clean installed consumer.
@@ -44,9 +50,9 @@ env HOME="$runtime_dir/home" node run.mjs all
 The negative control changes exactly the built dispatch retirement signal **in the disposable browser bundle**, preserving native-location cancellation and leaving the actual checkout untouched:
 
 ```sh
-if env HOME="$runtime_dir/home" node run.mjs fault > "$runtime_dir/negative.log" 2>&1; then
-  exit 1
-fi
+negative_exit=0
+node run.mjs fault > "$runtime_dir/negative.log" 2>&1 || negative_exit=$?
+test "$negative_exit" -eq 1 || exit 1
 grep 'OLD_DISPATCH_WROTE_HISTORY' "$runtime_dir/negative.log"
 ```
 

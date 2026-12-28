@@ -69,7 +69,7 @@ for arm in effect effect-independent tanstack; do
   negative_exit=0
   node run.mjs negative "$arm" > "$runtime_dir/negative-$arm.log" 2>&1 || negative_exit=$?
   test "$negative_exit" -eq 1
-  grep "PHYSICAL_REQUEST_MISMATCH $arm summary" "$runtime_dir/negative-$arm.log"
+  grep -F "PHYSICAL_REQUEST_MISMATCH $arm summary duplicate GET /api/workspace" "$runtime_dir/negative-$arm.log"
 done
 ```
 

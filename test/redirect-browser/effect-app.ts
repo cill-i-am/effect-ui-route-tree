@@ -4,7 +4,7 @@ import {Effect,Stream} from "effect"
 import {atRoute,data,define} from "effect-ui-route-tree"
 import {redirectTo,shareRefreshableSection} from "effect-ui-route-tree/effect-ui"
 
-const routes=Route.union({Home:Route.make("/"),Review:Route.make("/review"),Status:Route.make("/status"),Notes:Route.make("/notes")})
+const routes=Route.union({Home:Route.make("/"),Review:Route.make("/review"),Status:Route.make("/status")})
 const main=document.querySelector("main")
 const refresh=document.querySelector("#refresh")
 if(!(main instanceof HTMLElement)||!(refresh instanceof HTMLButtonElement))throw Error("missing fixture UI")
@@ -21,8 +21,7 @@ const review=define<typeof routes.cases.Review.Type>().child(shell,"review",()=>
  beforeLoad:()=>Effect.suspend(()=>read(`/api/guard/${++guards}`).pipe(Effect.flatMap(reply=>reply==="redirect"?Effect.fail(redirectTo(routes,routes.Status())):Effect.void)))
 })
 const status=define<typeof routes.cases.Status.Type>().child(shell,"status",()=>"status",()=>read("/api/status"))
-const notes=define<typeof routes.cases.Notes.Type>().child(shell,"notes",()=>"notes",()=>read("/api/notes"))
-const select=routes.match({Home:r=>atRoute(r,shell),Review:r=>atRoute(r,review),Status:r=>atRoute(r,status),Notes:r=>atRoute(r,notes)})
+const select=routes.match({Home:r=>atRoute(r,shell),Review:r=>atRoute(r,review),Status:r=>atRoute(r,status)})
 const query=new URLSearchParams(location.search)
 const dispatchMode=query.has("dispatch"),parentRecheck=query.has("parent")
 Effect.runFork(Effect.scoped(Effect.gen(function*(){
@@ -36,7 +35,7 @@ Effect.runFork(Effect.scoped(Effect.gen(function*(){
  yield* section.changes.pipe(Stream.runForEach(outcome=>Effect.sync(()=>{
   if(outcome._tag!=="Matched"||outcome.snapshot.boundary._tag==="Pending")return
   const snapshot=outcome.snapshot
-  const title=snapshot.boundary._tag==="Failed"?`Failed ${snapshot.boundary.issue._tag}`:data(snapshot,review)??data(snapshot,status)??data(snapshot,notes)??"Home"
+  const title=snapshot.boundary._tag==="Failed"?`Failed ${snapshot.boundary.issue._tag}`:data(snapshot,review)??data(snapshot,status)??"Home"
   const heading=document.createElement("h1");heading.tabIndex=-1;heading.textContent=title;main.replaceChildren(heading);heading.focus();record("terminal",title)
  })),Effect.provideService(Router.Router,router))
 })).pipe(Effect.provide(BrowserRouter.layer({routes,focus:false}))))

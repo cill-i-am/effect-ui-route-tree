@@ -63,8 +63,8 @@ type CheckedDeps<D> = D & NoInfer<[DeclaredData<D>] extends [LoaderDependencies]
 type Ownership = "snapshot"|undefined
 type InputFor<D,O> = O extends "snapshot"?Captured<D>:D
 function dependencyKey(input:unknown,owned=false):string {
-  // Encode only plain JSON data. Do not invoke getters or arbitrary toJSON;
-  // a valid canonical key is also a complete snapshot for an eventual load.
+  // Reference mode reads enumerable record values and array entries directly.
+  // Snapshot mode requires data descriptors so the key captures values without invoking getters.
   const visiting=new Set<object>()
   function field(o:object,k:PropertyKey):unknown {
     const d=Object.getOwnPropertyDescriptor(o,k)
@@ -339,7 +339,9 @@ export function resolveRequests<L,E,R0,R>(
   select:RouteSelector<L,R>,
   options:ResolveOptions={}
 ):Stream.Stream<Snapshot<L>,E,R0|R> {
- return resolveLifecycle<L,E,R0,R,never,RouteRequest<L>,Snapshot<L>>(requests,select,options,s=>s)
+ const visits=requests.pipe(Stream.map(({location,invalidateFrom})=>
+  invalidateFrom===undefined?{location}:{location,invalidateFrom}))
+ return resolveLifecycle<L,E,R0,R,never,RouteRequest<L>,Snapshot<L>>(visits,select,options,s=>s)
 }
 
 /** Internal branch driver. An exit is a real transition in the same cancellation domain. */
@@ -370,7 +372,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
    const drive=Effect.gen(function*(){
    if("outside" in input){
     yield* Effect.uninterruptible(Effect.gen(function*(){
-     if(input.epoch===epoch){disposition="outside";queueOffer(queue,input.outside)}
+     if(input.epoch===epoch){disposition="outside";Queue.offerUnsafe(queue,input.outside)}
      if(active.length)yield* retireFrom(0)
     }))
     return
@@ -414,7 +416,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
     if(mine===epoch){
      if(boundary._tag==="Failed")disposition="failed"
      else if(boundary._tag==="Ready")disposition="ready"
-     queueOffer(queue,project({location,frames:frameList(visible),boundary},input))
+     Queue.offerUnsafe(queue,project({location,frames:frameList(visible),boundary},input))
     }
    })
    let emit:(boundary:Boundary,visible?:number)=>Effect.Effect<void,never,Scope.Scope>=publish
@@ -428,7 +430,7 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
       // live frames or preserve a previously authorized view during a new check.
       const frames=frameList(visible)
       const post=(indicator:"waiting"|"shown")=>{
-       if(mine===epoch)queueOffer(queue,project({location,frames,boundary:{...boundary,indicator}},input))
+       if(mine===epoch)Queue.offerUnsafe(queue,project({location,frames,boundary:{...boundary,indicator}},input))
       }
       latest=()=>post("shown")
       post(shown?"shown":"waiting")
@@ -546,10 +548,8 @@ export function resolveLifecycle<L,E,R0,R,Outside,Input extends RouteRequest<L>,
    }):drive
    return attempt.pipe(Effect.onExit(exit=>Effect.sync(()=>{
    // A configuration defect must not turn into a successfully empty stream.
-   if(Exit.isSuccess(exit))queueEnd(queue)
+   if(Exit.isSuccess(exit))Queue.endUnsafe(queue)
    else Queue.failCauseUnsafe(queue,exit.cause)
   }))) }),{bufferSize:1}))
  }))
 }
-const queueOffer=Queue.offerUnsafe
-const queueEnd=Queue.endUnsafe

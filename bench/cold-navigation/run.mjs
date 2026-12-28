@@ -1,3 +1,4 @@
+import { consumerPeers, withFixture } from "../../test/browser-fixture.mjs"
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { cpus, platform, release, arch, totalmem } from "node:os"
@@ -24,20 +25,8 @@ const buildOptions = {
   preserveSymlinks: true, jsx: "automatic", conditions: ["module", "production"],
   define: { "process.env.NODE_ENV": '"production"' }
 }
-// Ensure the linked checkout resolves the consumer's single pinned peer installation.
-const consumerPeers = { name: "consumer-peers", setup(builder) {
-  builder.onResolve({ filter: /^(effect|@effect\/ui)(\/|$)/ }, args => {
-    if (args.pluginData?.consumerPeer) return
-    return builder.resolve(args.path, { kind: args.kind, resolveDir: import.meta.dirname, pluginData: { consumerPeer: true } })
-  })
-} }
 async function buildEffect(entry) {
-  const result = await build({ ...buildOptions, entryPoints: [entry], plugins: [consumerPeers] })
-  assert.ok(Object.keys(result.metafile.inputs).includes("node_modules/effect-ui-route-tree/dist/effect-ui.js"))
-  for (const name of ["effect", "@effect/ui"]) {
-    const inputs = Object.keys(result.metafile.inputs).filter(path => path.includes(`node_modules/${name}/`))
-    assert.ok(inputs.length > 0 && inputs.every(path => path.startsWith(`node_modules/${name}/`)), `Unexpected second instance of ${name}`)
-  }
+  const result = await build({ ...buildOptions, entryPoints: [entry], plugins: [consumerPeers(import.meta.dirname)] })
   return result.outputFiles[0].contents
 }
 const bundles = {}
@@ -90,31 +79,28 @@ async function trial(engine, leaf, duplicate) {
   const clock = performance.now()
   const server = createServer((req, res) => {
     res.setHeader("cache-control", "no-store")
-    const url = new URL(req.url, "http://localhost")
-    if (url.pathname === "/favicon.ico") return res.writeHead(204).end()
-    if (url.pathname === "/app.js") {
-      scripts.push({ path: url.pathname, bytes: bundles[engine].length })
+    const url = req.url
+    if (url === "/favicon.ico") return res.writeHead(204).end()
+    if (url === "/app.js") {
+      scripts.push({ path: url, bytes: bundles[engine].length })
       return res.writeHead(200, { "content-type": "text/javascript" }).end(bundles[engine])
     }
-    if (api.has(url.pathname)) {
-      const entry = { path: url.pathname, method: req.method, startMs: performance.now() - clock, finishMs: null, closed: false }
+    if (api.has(url)) {
+      const entry = { path: url, method: req.method, startMs: performance.now() - clock, finishMs: null, closed: false }
       requests.push(entry)
       res.once("finish", () => { entry.finishMs = performance.now() - clock })
       res.once("close", () => { if (!res.writableFinished) entry.closed = true })
-      setTimeout(() => res.writeHead(200, { "content-type": "text/plain" }).end(api.get(url.pathname)), delayMs)
+      setTimeout(() => res.writeHead(200, { "content-type": "text/plain" }).end(api.get(url)), delayMs)
       return
     }
-    if (url.pathname !== path) {
-      unexpected.push({ path: url.pathname, method: req.method })
+    if (url !== path) {
+      unexpected.push({ path: url, method: req.method })
       return res.writeHead(404).end()
     }
-    documents.push(url.pathname)
+    documents.push(url)
     res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><meta charset="utf-8"><main></main>${duplicate ? '<script>fetch("/api/workspace")</script>' : ''}<script type="module" src="/app.js"></script>`)
   })
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
-  const context = await browser.newContext({ viewport, serviceWorkers: "block" })
-  try {
-    const page = await context.newPage()
+  return withFixture(server, browser, { viewport, serviceWorkers: "block" }, async (page, origin) => {
     page.setDefaultTimeout(8000)
     page.on("pageerror", error => errors.push(String(error)))
     await page.addInitScript(expected => {
@@ -127,30 +113,33 @@ async function trial(engine, leaf, duplicate) {
       })
       observer.observe(document, { subtree: true, childList: true, characterData: true })
     }, expectedHeading)
-    const origin = `http://127.0.0.1:${server.address().port}`
     await page.goto(origin + path, { waitUntil: "domcontentloaded" })
     const heading = page.getByRole("heading", { name: expectedHeading, exact: true })
     await heading.waitFor({ state: "visible" })
     await page.waitForFunction(() => performance.getEntriesByName("heading-frame").length === 1)
     // All arms have rendered all three API results. Verify the physical server
     // ledger, not the router's cached state or browser request mocks.
-    assert.deepEqual(requests.map(r => r.path).sort(), ["/api/workspace", "/api/reports", `/api/${leaf}`].sort(), `PHYSICAL_REQUEST_MISMATCH ${engine} ${leaf}`)
+    assert.deepEqual(documents, [path])
+    assert.deepEqual(scripts, [{ path: "/app.js", bytes: bundles[engine].length }])
+    assert.deepEqual(unexpected, [], "Unexpected physical request")
+    assert.deepEqual(errors, [])
+    assert.equal(page.url(), origin + path)
+    assert.equal(await page.getByRole("heading").filter({ visible: true }).count(), 1)
+    assert.ok(await heading.isVisible())
     assert.ok(requests.every(r => r.method === "GET" && r.finishMs !== null && !r.closed), "Incomplete physical request")
+    const observed = requests.map(r => r.path).sort()
+    const expected = ["/api/workspace", "/api/reports", `/api/${leaf}`].sort()
+    if (duplicate) assert.deepEqual(observed, [...expected, "/api/workspace"].sort(), "Wrong duplicate control")
+    assert.deepEqual(observed, expected, `PHYSICAL_REQUEST_MISMATCH ${engine} ${leaf}${duplicate ? " duplicate GET /api/workspace" : ""}`)
     const serial = requests.every((r, i) => i === 0 || r.startMs >= requests[i - 1].finishMs)
     const sharedOverlapMs = Math.max(0, Math.min(...requests.map(r => r.finishMs)) - Math.max(...requests.map(r => r.startMs)))
     if (engine === "effect") {
       assert.deepEqual(requests.map(r => r.path), ["/api/workspace", "/api/reports", `/api/${leaf}`])
       assert.ok(serial, `ORDERED_REQUESTS_OVERLAPPED ${leaf}`)
     } else assert.ok(sharedOverlapMs > 0, `INDEPENDENT_REQUESTS_DID_NOT_OVERLAP ${engine} ${leaf}`)
-    assert.deepEqual(documents, [path])
-    assert.deepEqual(scripts, [{ path: "/app.js", bytes: bundles[engine].length }])
-    assert.deepEqual(unexpected, [], "Unexpected physical request")
-    assert.deepEqual(errors, [])
-    assert.equal(page.url(), origin + path)
-    assert.equal(await heading.count(), 1)
     const timings = await page.evaluate(() => {
       const resources = performance.getEntriesByType("resource").map(entry => ({
-        name: new URL(entry.name).pathname, startMs: entry.startTime, durationMs: entry.duration,
+        name: entry.name.startsWith(location.origin + "/") ? entry.name.slice(location.origin.length) : entry.name, startMs: entry.startTime, durationMs: entry.duration,
         transferSize: entry.transferSize, encodedBodySize: entry.encodedBodySize, decodedBodySize: entry.decodedBodySize
       }))
       return { committedMs: performance.getEntriesByName("heading-committed")[0].startTime,
@@ -164,10 +153,7 @@ async function trial(engine, leaf, duplicate) {
     return { engine, leaf, heading: expectedHeading, documents, scripts, requests, unexpected, errors, ...timings,
       serial, allRequestsOverlap: sharedOverlapMs > 0, sharedOverlapMs,
       apiSpanMs: Math.max(...requests.map(r => r.finishMs)) - Math.min(...requests.map(r => r.startMs)) }
-  } finally {
-    await context.close()
-    await new Promise(resolve => server.close(resolve))
-  }
+  })
 }
 
 function median(values) {

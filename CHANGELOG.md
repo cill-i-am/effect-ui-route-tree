@@ -1,5 +1,13 @@
 # effect-ui-route-tree
 
+## 0.30.1
+
+### Patch Changes
+
+- 498d4d5: Clean up pane listeners and resize observers when binding fails so later scrolls cannot overwrite the saved position.
+- efb598d: Start a fresh redirect budget when a route reaches Ready. A later refresh can redirect even after eight previous hops. Consecutive redirects still stop at eight.
+- 0601d1e: Read `location` and `invalidateFrom` from getter-backed requests in `resolveRequests` and ignore unrelated metadata such as `outside` so it cannot bypass route selection.
+
 ## 0.30.0
 
 ### Minor Changes

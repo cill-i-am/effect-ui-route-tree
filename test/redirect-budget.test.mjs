@@ -8,7 +8,7 @@ import {observe,redirectTo,shareRefreshableSection} from "effect-ui-route-tree/e
 const routes=()=>Route.union({
  Step:Route.make("/step/:n",{params:{n:Schema.Int}}),Chosen:Route.make("/chosen"),Final:Route.make("/final")
 })
-const run=(r,body)=>Effect.runPromise(Effect.scoped(body).pipe(Effect.provide(Router.memory({routes:r,url:"/step/1"})),Effect.timeout("3 seconds")))
+const run=(r,body,url="/step/1")=>Effect.runPromise(Effect.scoped(body).pipe(Effect.provide(Router.memory({routes:r,url})),Effect.timeout("3 seconds")))
 
 function competingNavigation(action){
  const r=routes(),stepTo=n=>r.Step({params:{n}}),chosen=r.Chosen(),final=r.Final()
@@ -52,7 +52,30 @@ function competingNavigation(action){
 test("primary: a user push to the intended target starts a new redirect budget",()=>competingNavigation("push"))
 test("holdout: an unrelated native replacement starts its own redirect budget",()=>competingNavigation("replace"))
 
-test("negative: genuine consecutive replacement redirects still stop at eight hops",()=>{
+for(const hops of [0,7,8])test(`Ready after ${hops} redirects starts a fresh budget for a same-entry refresh`,()=>{
+ const r=routes(),d=define()
+ return run(r,Effect.gen(function*(){
+  const router=yield* Router.Router,events=yield* Queue.unbounded()
+  let refreshing=false
+  const step=d.root("step",page=>String(page.params.n),page=>Effect.suspend(()=>{
+   const n=page.params.n
+   if(n<8)return Effect.fail(redirectTo(r,r.Step({params:{n:n+1}})))
+   return refreshing?Effect.fail(redirectTo(r,r.Final())):Effect.void
+  }))
+  const final=d.root("final",()=>"final",()=>Effect.void)
+  const section=yield* shareRefreshableSection(r,page=>page._tag==="Step"?step:final)
+  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Matched"&&e.snapshot.boundary._tag!=="Pending"),
+   Stream.runForEach(e=>Queue.offer(events,e.snapshot)),Effect.forkScoped({startImmediately:true}))
+  const landing=yield* Queue.take(events)
+  assert.deepEqual([landing.boundary._tag,r.print(landing.location),router.location().seq],["Ready","/step/8",hops])
+  refreshing=true
+  const receipt=yield* section.refresh("step",{timeout:"1 second"})
+  const next=yield* Queue.take(events)
+  assert.deepEqual([receipt,next.boundary._tag,r.print(next.location),router.location().seq],["Abandoned","Ready","/final",hops+1])
+ }),`/step/${8-hops}`)
+})
+
+for(const held of [false,true])test(`negative: consecutive redirects stop at eight hops${held?" even if the host suspends after committing":""}`,()=>{
  const r=routes(),attempted=[]
  const step=define().root("step",page=>String(page.params.n),page=>Effect.suspend(()=>{
   attempted.push(page.params.n)
@@ -60,7 +83,12 @@ test("negative: genuine consecutive replacement redirects still stop at eight ho
  }))
  return run(r,Effect.gen(function*(){
   const router=yield* Router.Router
-  const result=(yield* observe(r,()=>step).pipe(Stream.filter(s=>s.boundary._tag==="Failed"),Stream.runHead)).value
+  let retirements=0
+  const host=held?{...router,navigate:(href,options)=>href==="/step/9"
+   ?router.navigate(href,options).pipe(Effect.andThen(Effect.never),Effect.ensuring(Effect.sync(()=>retirements++)))
+   :router.navigate(href,options)}:router
+  const result=(yield* observe(r,()=>step).pipe(Stream.filter(s=>s.boundary._tag==="Failed"),Stream.runHead,Effect.provideService(Router.Router,host))).value
+  assert.equal(retirements,held?1:0)
   assert.equal(result.boundary.issue._tag,"Unavailable")
   assert.match(result.boundary.issue.message,/looping route redirect/)
   assert.equal(router.location().seq,8)

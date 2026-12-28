@@ -13,23 +13,18 @@ export interface DeferredData<A,E> {
 export function defer<A,E,R>(read:Effect.Effect<A,E,R>):Effect.Effect<DeferredData<A,E>,never,R|Scope.Scope> {
   return Effect.gen(function*(){
     const owner=yield* Effect.scope
-    type Update={readonly result:AsyncResult.AsyncResult<A,E>;readonly retired:boolean}
-    const status=yield* SubscriptionRef.make<Update>({result:AsyncResult.initial(true),retired:false})
+    const status=yield* SubscriptionRef.make<AsyncResult.AsyncResult<A,E>>(AsyncResult.initial(true))
     const fiber=yield* read.pipe(
-      Effect.onExit(exit=>SubscriptionRef.set(status,{
-        result:AsyncResult.fromExit(exit),retired:owner.state._tag==="Closed"
-      })),
+      Effect.onExit(exit=>SubscriptionRef.set(status,AsyncResult.fromExit(exit))),
       Effect.forkScoped({startImmediately:true})
     )
     return {
       await:Fiber.join(fiber),
-      current:Effect.map(SubscriptionRef.get(status),update=>update.result),
+      current:SubscriptionRef.get(status),
       changes:SubscriptionRef.changes(status).pipe(
-        Stream.takeUntil(update=>!AsyncResult.isInitial(update.result)),
-        // A settled result may be replayed to a subscriber after its owner
-        // closes. Check the owner at delivery as well as at read settlement.
-        Stream.filter(update=>!update.retired && owner.state._tag!=="Closed"),
-        Stream.map(update=>update.result)
+        Stream.takeUntil(result=>!AsyncResult.isInitial(result)),
+        // A subscriber can receive a settled replay after the owner has closed.
+        Stream.filter(()=>owner.state._tag!=="Closed")
       )
     }
   })

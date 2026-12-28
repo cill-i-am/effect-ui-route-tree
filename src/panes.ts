@@ -83,19 +83,25 @@ export const makePaneRestoration=(options:{
     stop();remember(slot,row?(located?[x,y,row]:[x,y]):cached);element.scrollTo({left:x,top:y,behavior:"instant"})
    }
    const intent=["pointerdown","touchstart","wheel","keydown"] as const
-   element.addEventListener("scroll",save,{passive:true})
-   if(waiting){
-    for(const event of intent)element.addEventListener(event,stop,{passive:true})
-    restore()
-    if(waiting&&content&&typeof ResizeObserver!=="undefined"){
-     // The scroll range depends on both boxes. A split can shrink around
-     // a constant-size canvas without delivering a content resize.
-     observer=new ResizeObserver(restore);observer.observe(content)
-     if(element!==content)observer.observe(element)
+   const dispose=()=>{stop();element.removeEventListener("scroll",save);for(const event of intent)element.removeEventListener(event,stop)}
+   try{
+    element.addEventListener("scroll",save,{passive:true})
+    if(waiting){
+     for(const event of intent)element.addEventListener(event,stop,{passive:true})
+     restore()
+     if(waiting&&content&&typeof ResizeObserver!=="undefined"){
+      // The scroll range depends on both boxes. A split can shrink around
+      // a constant-size canvas without delivering a content resize.
+      observer=new ResizeObserver(restore);observer.observe(content)
+      if(element!==content)observer.observe(element)
+     }
+     else if(waiting)stop()
     }
-    else if(waiting)stop()
+    return dispose
+   }catch(error){
+    dispose()
+    throw error
    }
-   return ()=>{stop();element.removeEventListener("scroll",save);for(const event of intent)element.removeEventListener(event,stop)}
   }),dispose=>Effect.sync(dispose))
  })
  return {bind}

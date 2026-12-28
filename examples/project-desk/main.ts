@@ -16,8 +16,6 @@ const routes = Route.union({
   InvalidProject: Route.make("/projects/*"),
   Missing: Route.make("/*")
 })
-const lineLinks = routes.subset(["ActivityLine"])
-const printActivity = routes.subset(["Activity"]).print
 type Location = typeof routes.Type
 function projectSearch(route: Location): typeof routes.cases.Project.Type.search {
   return "scope" in route.search ? { scope: route.search.scope } : {}
@@ -32,7 +30,12 @@ const phase = UiSchema.TaggedEnum({
 })
 type DeskCrumb = { readonly label: string; readonly target?: typeof routes.cases.Project.Type }
 
-function activityLabels(items: readonly string[]) {
+function activityName(item: string, index: number) {
+  return item.trim().replace(/\s+/g, " ") || "Activity " + (index + 1)
+}
+
+function activityLabels(activity: readonly string[]) {
+  const items = activity.map(activityName)
   const counts = new Map<string, number>()
   for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1)
   if (counts.size === items.length) return items
@@ -100,8 +103,10 @@ const overview = define<typeof routes.cases.Project.Type>().child(project, "over
 const activity = define<typeof routes.cases.Activity.Type>().child(project, "activity", () => "", () => Effect.void)
 const activityLine = define<typeof routes.cases.ActivityLine.Type>().child(project, "activity-line",
   r => String(r.params.line), (r, parent) => {
-    const item = parent.record.activity[r.params.line - 1]
-    return item === undefined ? Effect.fail(notFound("Activity line " + r.params.line + " is unavailable")) : Effect.succeed(item)
+    const index = r.params.line - 1
+    const item = parent.record.activity[index]
+    return item === undefined ? Effect.fail(notFound("Activity line " + r.params.line + " is unavailable")) :
+      Effect.succeed(activityName(item, index))
   })
 const unknownSection = define<typeof routes.cases.ProjectMissing.Type>().child(project, "missing-section", () => "",
   () => Effect.fail(notFound("Project section not found")))
@@ -230,10 +235,10 @@ const screen = Html.component({
           const activityCurrent = inActivity ? "page" : m.route._tag === "ActivityLine" ? "location" : "false"
           const search = projectSearch(m.route)
           const overviewHref = routes.print(routes.Project({params:{id:r.id}, search}))
-          const activityHref = printActivity(routes.Activity({params:{id:r.id}, search}))
+          const activityHref = routes.print(routes.Activity({params:{id:r.id}, search}))
           const recovery = m.route._tag === "ProjectMissing" ? {href:overviewHref, label:"Return to project overview"} :
             m.route._tag === "ActivityLine" ? {href:activityHref, label:"Return to activity"} : undefined
-          const rowHref = (line: number) => lineLinks.print(lineLinks.ActivityLine({params: { id:r.id, line }, search}))
+          const rowHref = (line: number) => routes.print(routes.ActivityLine({params: { id:r.id, line }, search}))
           const line = m.route._tag === "ActivityLine" && m.phase.child._tag === "Line" ? m.route.params.line : undefined
           const adjacent = (direction: "Previous" | "Next", target: number) => {
             const link = h.a.attr("href",rowHref(target))

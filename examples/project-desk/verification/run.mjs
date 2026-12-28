@@ -19,13 +19,15 @@ const server = await preview({
   plugins: [{
     name: "repeated-activity-labels",
     configurePreviewServer(host) {
-      host.middlewares.use("/records/43.json", (_req, res) => {
-        res.setHeader("Content-Type", "application/json")
-        res.end(JSON.stringify({
-          id: 43, title: "Harbour survey", owner: "Survey team",
-          activity: ["Planning", "Inspection", "Inspection", "Sign-off"]
-        }))
-      })
+      for (const [id, title, activity] of [
+        [43, "Harbour survey", ["Planning", "Inspection", "Inspection", "Sign-off"]],
+        [44, "Pier survey", ["", " \t ", " Site  visit ", "Site visit", "Activity 1"]]
+      ]) {
+        host.middlewares.use("/records/" + id + ".json", (_req, res) => {
+          res.setHeader("Content-Type", "application/json")
+          res.end(JSON.stringify({ id, title, owner: "Survey team", activity }))
+        })
+      }
     }
   }]
 })
@@ -57,30 +59,16 @@ try {
   assert.equal(new URL(page.url()).pathname, "/projects/41")
   assert.equal(await download(), firstUrl, "The admitted parent should retain its download")
   assert.deepEqual(records, [["/records/41.json", 200]], "RETAINED_RECORD_READS: one read across tabs and Back")
-  const retired = "/projects/41/retired?source=saved#summary"
-  await page.goto(origin + retired)
-  await shown("Project section not found")
   const recovery = page.getByRole("link", { name: "Return to project overview", exact: true })
-  assert.equal(await recovery.getAttribute("href"), "/projects/41")
-  const recoveryDownload = await download()
-  await recovery.press("Enter")
-  await shown("Overview")
-  assert.equal(new URL(page.url()).pathname, "/projects/41")
-  await page.goBack()
-  await shown("Project section not found")
-  assert.equal(page.url(), origin + retired)
-  assert.equal(await download(), recoveryDownload)
-  assert.deepEqual(records, [["/records/41.json", 200], ["/records/41.json", 200]],
-    "SECTION_RECOVERY_READS: recovery and Back retain the admitted project")
   await page.goto(origin + "/projects/0")
   await shown("Project not available")
-  assert.equal(records.length, 2, "A denied project must not request a record")
+  assert.equal(records.length, 1, "A denied project must not request a record")
   const nextRecord = page.waitForResponse(response => new URL(response.url()).pathname === "/records/42.json")
   await page.goto(origin + "/projects/42")
   assert.equal((await nextRecord).status(), 404, "MISSING_RECORD_STATUS: the host must return 404, not HTML")
   await shown("Project not found")
   assert.equal(await recovery.count(), 0, "A missing project has no project recovery link")
-  assert.deepEqual(records, [["/records/41.json", 200], ["/records/41.json", 200], ["/records/42.json", 404]])
+  assert.deepEqual(records, [["/records/41.json", 200], ["/records/42.json", 404]])
 
   const line = "/projects/41/activity/entries/1"
   for (const [source, via, scope] of [
@@ -136,7 +124,9 @@ try {
     const recovery = target ? "Return to activity" : "Return to project overview"
     const section = link(target ? "Activity" : "Overview")
     const heading = target ? "Activity log" : "Overview"
-    await page.goto(origin + base + "/" + missing)
+    const saved = origin + base + "/" + missing
+    await page.goto(saved)
+    if (!target) await shown("Project section not found")
     await link(recovery).waitFor()
     const retained = await download()
     assert.equal(await link(recovery).getAttribute("href"), destination)
@@ -152,6 +142,11 @@ try {
     assert.ok(await focused(link(nextTab)), "Tab after recovery should reach " + nextTab)
     await page.goBack()
     await link(recovery).waitFor()
+    if (!target) await shown("Project section not found")
+    assert.equal(page.url(), saved)
+    assert.equal(await download(), retained)
+    assert.deepEqual(records.slice(start), [["/records/" + id + ".json", 200]],
+      "SECTION_RECOVERY_READS: recovery and Back retain the admitted project")
     const refresh = page.getByRole("button", { name: "Refresh project" })
     await refresh.focus()
     await page.goForward()
@@ -332,6 +327,27 @@ try {
     await shown("Activity log")
   }
   assert.deepEqual(records.slice(start), [["/records/43.json", 200]])
+
+  const activity = "/projects/44/activity"
+  const labels = ["Activity 1 (1 of 5)", "Activity 2", "Site visit (3 of 5)", "Site visit (4 of 5)", "Activity 1 (5 of 5)"]
+  const before = records.length
+  await page.goto(origin + activity + "?scope=team")
+  await shown("Activity log")
+  assert.deepEqual(await rows.allInnerTexts(), labels, "Blank and visually identical activities need distinct visible names")
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" })
+  for (const [index, label] of labels.entries()) {
+    const path = activity + "/entries/" + (index + 1) + "?scope=team"
+    assert.equal(await link(label).getAttribute("href"), path)
+    await link(label).press("Enter")
+    await shown(["Activity 1", "Activity 2", "Site visit", "Site visit", "Activity 1"][index] + " · team")
+    assert.equal(page.url(), origin + path)
+    assert.equal(await crumbs.locator("[aria-current=page]").textContent(), label)
+    assert.equal(await page.title(), label + " · Pier survey · Project desk")
+    await page.goBack()
+    await shown("Activity log")
+    assert.equal(page.url(), origin + activity + "?scope=team")
+  }
+  assert.deepEqual(records.slice(before), [["/records/44.json", 200]])
   assert.deepEqual(errors, [])
   await verifyBodies(root, browser)
   console.log("PROJECT_DESK_VERIFIED: direct entry, retained tabs and Back, scoped section recovery and keyboard focus, project scope across tabs and breadcrumbs, adjacent activity links and repeated labels, denied zero reads, physical 404, partial-body Back, completed-body Forward, 503, malformed JSON and same-entry project refresh")

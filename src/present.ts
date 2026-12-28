@@ -15,7 +15,7 @@ export interface Frame<A=unknown> {
   readonly value:A
 }
 
-/** The only redirect form supported by the browser adapter is an origin-relative path. */
+/** Checks an origin-relative redirect path. The browser adapter strips the leading # for a hash base before calling this helper. */
 export function isLocalRedirect(path:string):boolean {
  return path.startsWith("/")&&!path.startsWith("//")&&!/[\\\r\n\u0000-\u0020\u007f]/u.test(path)
 }

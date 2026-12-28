@@ -103,7 +103,7 @@ flowchart LR
   P -->|leave project| F[Release download URL]
 ```
 
-The complete example runs this selection in the browser. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
+Project Desk uses the same parent and child pattern in the browser. To open the first activity entry there, use `/projects/41/activity/entries/1`. The shorter `/projects/41/activity/1` belongs to the snippet above. Its browser check exercises direct entry, Back and Forward, an interrupted response, and distinct missing, unavailable and malformed results. The client guard controls rendering. Enforce access to private data on the server. Effect UI owns matching and browser history. This example covers a client-rendered application and makes no claim about SSR hydration or other browser engines.
 
 ### Load independent data concurrently
 
@@ -343,7 +343,7 @@ This example switches between two child routes with different typed search field
 import { Route, Router } from "@effect/ui"
 import { Context, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import { atRoute, data, define, matchFrame } from "effect-ui-route-tree"
-import { shareSection, type ObservedSnapshot } from "effect-ui-route-tree/effect-ui"
+import { observeSection, type ObservedSnapshot } from "effect-ui-route-tree/effect-ui"
 
 const params = { id: Schema.Int }
 const routes = Route.union({
@@ -373,9 +373,8 @@ const select = routes.match({
 
 const program = Effect.gen(function* () {
   const router = yield* Router.Router
-  const section = yield* shareSection(routes, select)
   const ready = yield* Queue.unbounded<ObservedSnapshot<typeof routes.Type>>()
-  yield* section.changes.pipe(Stream.runForEach(event =>
+  yield* observeSection(routes, select).pipe(Stream.runForEach(event =>
     event._tag === "Matched" && event.snapshot.boundary._tag === "Ready"
       ? Queue.offer(ready, event.snapshot) : Effect.void), Effect.forkScoped({ startImmediately: true }))
   const first = yield* Queue.take(ready)
@@ -408,7 +407,7 @@ const editionSource = define<typeof routes.cases.Activity.Type>().provide(source
 })
 ```
 
-The edition provider's guard and Layer can read `ProjectSource`. Its own `EditionSource` becomes available only after that guard succeeds and the Layer is built. A descendant can use both services in its guard or loader. If you expect a completely supplied branch, check its selection against `RouteSelection<YourRoute, never>`; a remaining service type names the missing dependency. In particular, reading a provider's own service in its guard requires that service from an earlier owner. The [runnable dependent-Layer fixture](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/dependent-layer-case.mts) checks this boundary and child-before-parent release order for two separate branches.
+The edition provider's guard and Layer can read `ProjectSource`. Its own `EditionSource` becomes available only after that guard succeeds and the Layer is built. A descendant can use both services in its guard or loader. If you expect a completely supplied branch, check its selection against `RouteSelection<YourRoute, never>`; a remaining service type names the missing dependency. In particular, reading a provider's own service in its guard requires that service from an earlier owner. The [runnable dependent-Layer fixture](https://github.com/cill-i-am/effect-ui-route-tree/blob/main/test/dependent-layer-case.mts) checks service resolution for Team and Archive. It also verifies that Team releases its child provider before its parent.
 
 ## Render inside a request scope
 
@@ -820,7 +819,7 @@ Save this example as `missing.mts` and run `node missing.mts` to see the three o
 import { Route, Router } from "@effect/ui"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { atRoute, data, define, notFound } from "effect-ui-route-tree"
-import { shareRefreshableSection, type SectionOutcome } from "effect-ui-route-tree/effect-ui"
+import { observeSection, type SectionOutcome } from "effect-ui-route-tree/effect-ui"
 
 const host = Route.union({
   Project: Route.make("/projects/:id", { params: { id: Schema.Int } }),
@@ -853,9 +852,8 @@ const view = (event: SectionOutcome<typeof feature.Type>) => {
 }
 const result = await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
   const router = yield* Router.Router
-  const section = yield* shareRefreshableSection(feature, select)
   const events = yield* Queue.unbounded<SectionOutcome<typeof feature.Type>>()
-  yield* section.changes.pipe(Stream.filter(event => event._tag === "Outside" || event.snapshot.boundary._tag !== "Pending"),
+  yield* observeSection(feature, select).pipe(Stream.filter(event => event._tag === "Outside" || event.snapshot.boundary._tag !== "Pending"),
     Stream.runForEach(event => Queue.offer(events, event)), Effect.forkScoped({ startImmediately: true }))
   const missing = view(yield* Queue.take(events))
   yield* router.navigate("/not-a-route")
@@ -887,7 +885,7 @@ Save this example as `search-correction.mts` and run `node search-correction.mts
 import {Route, Router} from "@effect/ui"
 import {Effect, Queue, Schema, Stream} from "effect"
 import {atRoute, data, define} from "effect-ui-route-tree"
-import {shareRefreshableSection, type SectionOutcome} from "effect-ui-route-tree/effect-ui"
+import {observeSection, type SectionOutcome} from "effect-ui-route-tree/effect-ui"
 
 const host = Route.union({
   Report: Route.make("/report/:id", {
@@ -913,9 +911,8 @@ const view = (event: SectionOutcome<typeof feature.Type>) => event._tag === "Out
 
 const views = await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
   const router = yield* Router.Router
-  const section = yield* shareRefreshableSection(feature, route => atRoute(route, report))
   const events = yield* Queue.unbounded<SectionOutcome<typeof feature.Type>>()
-  yield* section.changes.pipe(Stream.filter(e => e._tag === "Outside" || e.snapshot.boundary._tag === "Ready"),
+  yield* observeSection(feature, route => atRoute(route, report)).pipe(Stream.filter(e => e._tag === "Outside" || e.snapshot.boundary._tag === "Ready"),
     Stream.runForEach(e => Queue.offer(events, e)), Effect.forkScoped({startImmediately: true}))
   const result = [view(yield* Queue.take(events))]
   for (const url of ["/report/8?edition=2", "/report/8", "/report/7?edition=wrong", "/report/7?edition=%ZZ", "/foreign"]) {
@@ -1016,7 +1013,7 @@ Save this example as `editor-panel.mts` and run `node editor-panel.mts`.
 import {Route, Router} from "@effect/ui"
 import {Effect, Queue, Schema, Stream} from "effect"
 import {atRoute, data, define} from "effect-ui-route-tree"
-import {shareRefreshableSection, type SectionOutcome} from "effect-ui-route-tree/effect-ui"
+import {observeSection, type SectionOutcome} from "effect-ui-route-tree/effect-ui"
 
 const routes = Route.union({Edit: Route.make("/edit/:id", {
   params: {id: Schema.Int}, search: {edition: Schema.Int, panel: Schema.Literals(["main", "notes"])}
@@ -1037,9 +1034,8 @@ const editor = define<Edit>().fromDeps(undefined, "editor", {
 const initial = routes.Edit({params: {id: 7}, search: {edition: 1, panel: "main"}})
 const result = await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
   const router = yield* Router.Router
-  const section = yield* shareRefreshableSection(routes, route => atRoute(route, editor))
   const events = yield* Queue.unbounded<SectionOutcome<Edit>>()
-  yield* section.changes.pipe(Stream.filter(e => e._tag === "Matched" && e.snapshot.boundary._tag === "Ready"),
+  yield* observeSection(routes, route => atRoute(route, editor)).pipe(Stream.filter(e => e._tag === "Matched" && e.snapshot.boundary._tag === "Ready"),
     Stream.runForEach(e => Queue.offer(events, e)), Effect.forkScoped({startImmediately: true}))
   yield* Queue.take(events)
   yield* router.block("editor-draft")

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { Deferred, Effect, Exit, Fiber, Queue, Scope, Stream } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Queue, Scope, Stream } from "effect"
 import { define, data } from "effect-ui-route-tree"
 import { acquireRouteResult, withRouteResult } from "effect-ui-route-tree/server"
 import { defer } from "effect-ui-route-tree/deferred"
@@ -8,14 +8,16 @@ import { defer } from "effect-ui-route-tree/deferred"
 const run = work => Effect.runPromise(Effect.scoped(work).pipe(Effect.timeout("3 seconds")))
 const timeout = { timeout: "2 seconds" }
 
+const trackedRoot = (tree, name, key, live, closed) => tree.root(name, key, route => Effect.acquireRelease(
+  Effect.sync(() => { const id = key(route); live.add(id); return id }),
+  id => Effect.sync(() => { live.delete(id); closed.push(id) })
+))
+
 test("closing request A during a nested loader leaves the independent B render intact", () => run(Effect.gen(function* () {
   const started = yield* Queue.unbounded(), live = new Set(), closed = [], rendered = []
   const a = Promise.withResolvers(), b = Promise.withResolvers()
   const tree = define()
-  const parent = tree.root("project", x => x.project, x => Effect.acquireRelease(
-    Effect.sync(() => { live.add(x.project); return x.project }),
-    id => Effect.sync(() => { live.delete(id); closed.push(id) })
-  ))
+  const parent = trackedRoot(tree, "project", x => x.project, live, closed)
   const child = tree.child(parent, "document", x => x.document, (x, id) => Effect.gen(function* () {
     yield* Queue.offer(started, id)
     yield* Effect.promise(() => id === "A" ? a.promise : b.promise)
@@ -45,10 +47,7 @@ test("an admitted request's deferred panel retires without silencing another req
   const ready = yield* Queue.unbounded(), live = new Set(), closed = []
   const a = Promise.withResolvers(), b = Promise.withResolvers()
   const tree = define()
-  const parent = tree.root("workspace", x => x, id => Effect.acquireRelease(
-    Effect.sync(() => { live.add(id); return id }),
-    id => Effect.sync(() => { live.delete(id); closed.push(id) })
-  ))
+  const parent = trackedRoot(tree, "workspace", x => x, live, closed)
   const child = tree.child(parent, "panel", x => x, (_, id) => defer(Effect.gen(function* () {
     yield* Effect.promise(() => id === "A" ? a.promise : b.promise)
     assert.ok(live.has(id))
@@ -78,10 +77,7 @@ test("an admitted request's deferred panel retires without silencing another req
 test("disconnect joins nested cleanup before releasing that request's borrowed parent", () => run(Effect.gen(function* () {
   const entered = yield* Deferred.make(), cleanup = yield* Deferred.make(), unblock = yield* Deferred.make()
   const closed = [], live = new Set(), tree = define()
-  const parent = tree.root("report", id => id, id => Effect.acquireRelease(
-    Effect.sync(() => { live.add(id); return id }),
-    id => Effect.sync(() => { closed.push(id); live.delete(id) })
-  ))
+  const parent = trackedRoot(tree, "report", id => id, live, closed)
   const child = tree.child(parent, "document", id => id, (_, id) => id === "B" ? Effect.succeed(id) : Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.gen(function* () {
       yield* Deferred.succeed(cleanup, undefined)
@@ -139,9 +135,10 @@ const closeDuringAcquire = (nested = false, skipClose = false) => run(Effect.gen
   // supplied request scope, without explicitly interrupting the caller.
   if (!skipClose) yield* Scope.close(scopeA, Exit.void)
   yield* Deferred.succeed(permit, undefined)
+  if (skipClose) return (yield* Fiber.join(a))._tag
   const resultA = yield* Fiber.await(a)
-  if (skipClose) return Exit.isSuccess(resultA) ? resultA.value._tag : "Interrupted"
   assert.ok(Exit.isFailure(resultA), "canceled acquisition must not return a result")
+  assert.ok(Cause.hasInterruptsOnly(resultA.cause))
   assert.deepEqual([...live], ["B"])
   const retryScope = yield* Scope.fork(host)
   const retry = yield* request("A", retryScope)

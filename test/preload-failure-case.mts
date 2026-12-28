@@ -43,8 +43,7 @@ export function exercise<U extends Router.Routes>(fixture:Fixture<U>,mode:Mode){
     return yield* Fiber.join(borrower)
    })})
   const section=yield* shareRefreshableSection(fixture.routes,r=>fixture.detail(r)?detail:parent)
-  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Matched"&&e.snapshot.boundary._tag!=="Pending"),
-   Stream.runForEach(e=>e._tag==="Matched"?Queue.offer(events,e.snapshot):Effect.void),Effect.forkScoped({startImmediately:true}))
+  yield* section.changes.pipe(Stream.runForEach(e=>e._tag==="Matched"&&e.snapshot.boundary._tag!=="Pending"?Queue.offer(events,e.snapshot):Effect.void),Effect.forkScoped({startImmediately:true}))
   const list=yield* Queue.take(events),handle=data(list,parent),target=fixture.routes.parse(fixture.warmHref)
   if(!handle||Option.isNone(target))throw new Error("Missing admitted owner or typed warm target")
   const seq=router.location().seq,warming=yield* Effect.forkScoped(handle.warm(keyOf(target.value)),{startImmediately:true})
@@ -134,8 +133,7 @@ export function competing<U extends Router.Routes>(fixture:Fixture<U>,healthy:Ke
   const keyOf=(r:U["Type"])=>{const key=fixture.detail(r);if(!key)throw Error("Expected detail");return key}
   const child=d.fromDeps(parent,"detail",{deps:keyOf,beforeLoad:r=>Effect.sync(()=>guards.push(label(keyOf(r)))),load:(key,cache)=>cache.read(key)})
   const section=yield* shareRefreshableSection(fixture.routes,r=>fixture.detail(r)?child:parent)
-  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Matched"&&e.snapshot.boundary._tag!=="Pending"),
-   Stream.runForEach(e=>e._tag==="Matched"?Queue.offer(events,e.snapshot):Effect.void),Effect.forkScoped({startImmediately:true}))
+  yield* section.changes.pipe(Stream.runForEach(e=>e._tag==="Matched"&&e.snapshot.boundary._tag!=="Pending"?Queue.offer(events,e.snapshot):Effect.void),Effect.forkScoped({startImmediately:true}))
   const list=yield* Queue.take(events),cache=data(list,parent),target=fixture.routes.parse(fixture.warmHref)
   if(!cache||Option.isNone(target))throw Error("Missing typed owner")
   const a=yield* cache.warm(keyOf(target.value)).pipe(Effect.forkScoped({startImmediately:true}))

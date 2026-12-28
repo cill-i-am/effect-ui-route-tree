@@ -46,7 +46,8 @@ sameRead(await bounded(rd.read()),{done:false,value:"D:1"});abort.abort();sameRe
 const escaped=await Effect.runPromise(withRouteResult("E",()=>child,{timeout:500},result=>{
  if(result._tag!=="Ready")return Effect.die(new Error(result._tag))
  const handle=data(result.snapshot,child)
- return Effect.succeed(Stream.fromEffect(Effect.sync(()=>{if(!handle?.live)throw Error("Closed handle");return handle.id})))
+ if(!handle?.live||handle.id!=="E")return Effect.die(new Error("Expected live E handle"))
+ return Effect.succeed(Stream.fromEffect(Effect.sync(()=>{if(!handle.live)throw Error("Closed handle");return handle.id})))
 }))
 const misuse=await bounded(Stream.toReadableStream(escaped).getReader().read().then(()=>"unexpected",e=>String(e)))
 check(misuse.includes("Closed handle"),"Escaped stream unexpectedly live")

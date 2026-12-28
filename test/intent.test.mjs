@@ -78,13 +78,13 @@ test("primary touch bypasses the delay; non-primary touch does not start a read"
     anchor.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerType:"touch", isPrimary })))
   await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
     const began = yield* Deferred.make()
-    yield* listenPublicIntent(anchor, Deferred.succeed(began, undefined).pipe(Effect.asVoid), {delay:"5 seconds"})
+    const delay = "5 seconds"
+    yield* listenPublicIntent(anchor, Deferred.succeed(began, undefined).pipe(Effect.asVoid), {delay})
     yield* touch(false)
-    yield* TestClock.adjust("1 second")
+    yield* TestClock.adjust(delay)
     assert.equal(yield* Deferred.isDone(began), false)
     yield* touch(true)
     yield* Deferred.await(began)
-    assert.equal(yield* Deferred.isDone(began), true)
   })).pipe(Effect.provide(TestClock.layer()),Effect.timeout("2 seconds")))
 })
 
@@ -101,9 +101,10 @@ test("shared public read is closed, not just empty, after owner disposal",()=>Ef
 
 test("scroll-first links omit only touch press registration and remove every installed listener", async () => {
   const added=[],removed=[]
+  const capture=opts=>typeof opts==="boolean"?opts:Boolean(opts?.capture)
   class Link extends EventTarget {
-    addEventListener(name,fn,opts){added.push(name);super.addEventListener(name,fn,opts)}
-    removeEventListener(name,fn,opts){removed.push(name);super.removeEventListener(name,fn,opts)}
+    addEventListener(name,fn,opts){added.push([name,fn,capture(opts)]);super.addEventListener(name,fn,opts)}
+    removeEventListener(name,fn,opts){removed.push([name,fn,capture(opts)]);super.removeEventListener(name,fn,opts)}
   }
   const link=new Link()
   let warms=0
@@ -116,6 +117,6 @@ test("scroll-first links omit only touch press registration and remove every ins
     yield* TestClock.adjust("40 millis")
     assert.equal(warms,1)
   })).pipe(Effect.provide(TestClock.layer())))
-  assert.deepEqual(added.sort(),["blur","focus","pointerenter","pointerleave"])
-  assert.deepEqual(removed.sort(),added)
+  assert.deepEqual(added.map(([name])=>name).sort(),["blur","focus","pointerenter","pointerleave"])
+  assert.deepEqual(new Set(removed),new Set(added))
 })

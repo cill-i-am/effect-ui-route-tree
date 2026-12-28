@@ -94,8 +94,6 @@ test("the public preload recipe keeps HTTP failure typed through a same-entry Re
         last: "Failed", value: null, retained: true, guards: [1, 1], sameEntry: true },
       requests: [{ edition: 1, status: 503 }]
     })
-    assert.throws(() => assert.equal(negative.result.receipt, "Ready", "PUBLIC_PRELOAD_FAILURE_RETAINED"),
-      /PUBLIC_PRELOAD_FAILURE_RETAINED/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

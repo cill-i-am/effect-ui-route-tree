@@ -14,14 +14,14 @@ test("holdout: deferred Back restores the Unicode nested route",async()=>{
 })
 test("negative: direct history traversal in onLeave loses the intermediate entry",async()=>{
  const actual = await leaveBack(false,true)
- assert.notDeepEqual(actual,leaveExpected("/edit?page=1","/edit?page=2"))
  assert.deepEqual(actual,{from:1,outcome:"navigated",committed:2,entries:["/edit?page=1","/"],back:undefined,final:"/",finalSeq:2,pops:[["/edit?page=1",2]]})
 })
 
 test("while a save is pending, second navigation and cross-path history attempts leave the editor intact",async()=>{
  const result=await crossPath()
  assert.deepEqual(result,{first:"blocked",second:"blocked",back:"blocked",forward:"blocked",index:1,
-  afterPhysicalBack:[1,3],afterPhysicalForward:[1,3],from:3,kept:["edit"],result:"Stale",attempts:0,href:"/edit/41",blocked:true})
+  afterPhysicalBack:[1,3],afterPhysicalForward:[1,3],from:3,kept:["edit"],
+  releasedWhileBlocked:[],releasedBeforeClose:[],releases:["edit"],result:"Stale",attempts:0,href:"/edit/41",blocked:true})
 })
 
 test("holdout: same-path history can change an editor's decoded search while blocked; a late save cannot resume its old proposal",async()=>{

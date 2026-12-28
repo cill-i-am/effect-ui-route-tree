@@ -86,6 +86,7 @@ async function exercise<U extends Router.Routes>(fixture:Fixture<U>){
  }
  const exact=await client(fixture.exactUrl),different=await client(fixture.otherUrl),wrongIdentity=await client(fixture.exactUrl,{...decoded,publicData:{...decoded.publicData,key:"other-public-key"}})
  const wrongRoute=await client(fixture.exactUrl,{...decoded,routeKey:"/another-document"})
+ check(exact.first.title===`Public ${fixture.key(location)}`,"Wrong client title")
  check(exact.firstPhysical.length===0&&exact.seeded.length===1&&exact.loads.length===3&&exact.guards.length===3&&exact.physical.length===2,"exact DTO failed to avoid only the first public read")
  check(different.firstPhysical.length===1&&different.seeded.length===0&&different.physical.length===3,"different URL reused old DTO")
  check(wrongIdentity.firstPhysical.length===1&&wrongIdentity.seeded.length===0,"cross-field identity mismatch reused DTO")

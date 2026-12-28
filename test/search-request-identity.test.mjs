@@ -28,7 +28,6 @@ test("holdout: an independent composite owner and case-normalized language retai
 test("negative: awaiting the physical read in the uncommitted frame or keying by presentation duplicates it",async()=>{
  for(const mode of ["direct","view-in-key"]){
   const result=await exercise(project,mode)
-  assert.notDeepEqual(result.sameKey,expectedRequest(project,["41"],result.url).sameKey)
   assert.deepEqual(result.sameKey,{starts:["41:1","41:2","41:2"],cancels:["41:2"],result:"41:2#2",panel:"full"})
   assert.deepEqual(result.starts,["41:1","41:2","41:2","41:3","41:2"])
   assert.deepEqual(result.cancels,["41:2","41:3"])

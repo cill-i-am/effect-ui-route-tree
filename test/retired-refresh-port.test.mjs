@@ -69,7 +69,7 @@ test("holdout: closing a scoped nested editor cannot reserve a refresh in its re
 test("negative: another subscriber still owns the live section and can refresh when the first detaches",()=>{
  const routes=Route.union({Detail:Route.make("/detail")})
  return run(routes,"/detail",Effect.gen(function*(){
-  const router=yield* Router.Router,started=yield* Deferred.make(),permit=yield* Deferred.make(),ready=yield* Queue.unbounded()
+  const router=yield* Router.Router,started=yield* Deferred.make(),permit=yield* Deferred.make()
   let reads=0
   const detail=define().root("detail",()=>"",()=>Effect.gen(function*(){
    if(++reads===1){yield* Deferred.succeed(started,undefined);yield* Deferred.await(permit)}
@@ -78,8 +78,7 @@ test("negative: another subscriber still owns the live section and can refresh w
   const section=yield* shareRefreshableSection(routes,()=>detail)
   const first=yield* Effect.forkScoped(Stream.runDrain(section.changes),{startImmediately:true})
   yield* Deferred.await(started)
-  yield* section.changes.pipe(Stream.filter(e=>e._tag==="Matched"&&e.snapshot.boundary._tag==="Ready"),
-   Stream.runForEach(e=>Queue.offer(ready,data(e.snapshot,detail))),Effect.forkScoped({startImmediately:true}))
+  yield* Effect.forkScoped(Stream.runDrain(section.changes),{startImmediately:true})
   const caller=yield* Effect.forkScoped(Effect.gen(function*(){
    const visit=yield* section.awaitVisit(router.location().seq,options)
    const refreshed=yield* section.refresh(detail.id,options)
@@ -89,7 +88,7 @@ test("negative: another subscriber still owns the live section and can refresh w
   assert.equal(caller.pollUnsafe(),undefined)
   yield* Deferred.succeed(permit,undefined)
   assert.deepEqual(yield* Fiber.join(caller),["Ready","Ready"])
-  // The live feed may slide the first ready snapshot when the waiter refreshes.
+  assert.equal(data((yield* section.current).value.snapshot,detail),2)
   assert.equal(reads,2)
  }))
 })

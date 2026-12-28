@@ -6,14 +6,14 @@ import {define,data} from "effect-ui-route-tree"
 import {shareSection} from "effect-ui-route-tree/effect-ui"
 import {listenPublicIntent,makePublicRead} from "effect-ui-route-tree/intent"
 
+const press=link=>link.dispatchEvent(Object.assign(new Event("pointerdown"),{pointerType:"touch",isPrimary:true}))
 const scenario=(routes,initial,target,selectKey,retiredKey,otherKey,foregroundKey)=>Effect.runPromise(Effect.scoped(Effect.gen(function*(){
  const router=yield* Router.Router,events=yield* Queue.unbounded(),cleanupStarted=yield* Deferred.make(),permitCleanup=yield* Deferred.make(),foregroundStarted=yield* Deferred.make()
- const starts=[],stops=[],guards=[]
+ const starts=[],guards=[]
  const d=define(),owner=d.root("owner",()=>"owner",()=>makePublicRead(key=>Effect.gen(function*(){
   starts.push(key)
   yield* Effect.addFinalizer(()=>Effect.gen(function*(){
    if(key===retiredKey){yield* Deferred.succeed(cleanupStarted,undefined);yield* Deferred.await(permitCleanup)}
-   stops.push(key)
   }))
   if(key===foregroundKey)yield* Deferred.succeed(foregroundStarted,undefined)
   return `public:${key}`
@@ -27,7 +27,6 @@ const scenario=(routes,initial,target,selectKey,retiredKey,otherKey,foregroundKe
  const firstDone=yield* Deferred.make(),secondDone=yield* Deferred.make()
  yield* listenPublicIntent(first,cache.warm(retiredKey).pipe(Effect.andThen(Deferred.succeed(firstDone,undefined)),Effect.asVoid))
  yield* listenPublicIntent(second,cache.warm(otherKey).pipe(Effect.andThen(Deferred.succeed(secondDone,undefined)),Effect.asVoid))
- const press=link=>link.dispatchEvent(Object.assign(new Event("pointerdown"),{pointerType:"touch",isPrimary:true}))
  press(first);yield* Deferred.await(firstDone)
  press(second);yield* Deferred.await(secondDone)
  assert.deepEqual(starts,[retiredKey,otherKey]);assert.deepEqual(guards,[])
@@ -64,7 +63,6 @@ test("negative: a foreground cache join must survive retirement of its speculati
  const a=yield* Scope.make(),b=yield* Scope.make(),linkA=new EventTarget(),linkB=new EventTarget()
  yield* listenPublicIntent(linkA,cache.warm("a"),{delay:0}).pipe(Scope.provide(a))
  yield* listenPublicIntent(linkB,cache.warm("b"),{delay:0}).pipe(Scope.provide(b))
- const press=link=>link.dispatchEvent(Object.assign(new Event("pointerdown"),{pointerType:"touch",isPrimary:true}))
  press(linkA);assert.equal(yield* Queue.take(ready),"a")
  press(linkB);assert.equal(yield* Queue.take(ready),"b")
  const foreground=yield* cache.read("a").pipe(Effect.forkScoped({startImmediately:true}))

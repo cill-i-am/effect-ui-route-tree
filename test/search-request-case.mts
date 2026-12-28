@@ -72,8 +72,8 @@ const projectRoutes=Route.union({Detail:Route.make("/projects/:id/report",{
  params:{id:Schema.Int},search:{edition:Schema.Int,panel:Schema.Literals(["summary","full"])}
 })})
 type Project=typeof projectRoutes.Type
-const patchPanel=(router:Router.Router,route:Project,patch:Pick<Router.SearchPatch<Project>,"panel">)=>
- router.patchSearch(route,patch,{history:"push"})
+const patchPanel=(router:Router.Router,route:Project,patch:Pick<Project["search"],"panel">)=>
+ router.patchSearch(route,{panel:patch.panel},{history:"push"})
 function badPatch(router:Router.Router,route:Project){
  // @ts-expect-error Presentation controls must not mutate the data selection.
  return patchPanel(router,route,{edition:3})
@@ -83,7 +83,10 @@ export const project={routes:projectRoutes,initial:"/projects/41/report?edition=
  held:"/projects/41/report?edition=2&panel=summary",depart:"/projects/41/report?edition=3&panel=full",
  initialKey:"41:1",heldKey:"41:2",departKey:"41:3",owner:(r:Project)=>String(r.params.id),
  key:(r:Project)=>`${r.params.id}:${r.search.edition}`,panel:(r:Project)=>r.search.panel,
- present:(router:Router.Router,r:Project)=>patchPanel(router,r,{panel:"full"})
+ present:(router:Router.Router,r:Project)=>{
+  const wider:Project["search"]={panel:"full",edition:3}
+  return patchPanel(router,r,wider)
+ }
 } satisfies Case<typeof projectRoutes>
 
 const language=Schema.Literals(["en","EN","ga","GA"]).pipe(Schema.decodeTo(Schema.Literals(["en","ga"]),{

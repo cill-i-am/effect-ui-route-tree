@@ -16,6 +16,7 @@ const verify=(result,first,other,ownerCount)=>{
  assert.equal(result.server.detachedOwns,false)
  assert.equal(result.server.invalidRejected,true)
  assert.deepEqual(result.server.opened,result.server.closed)
+ assert.equal(result.exact.first.title,`Public ${first}`)
  assert.deepEqual(result.exact.firstPhysical,[])
  assert.deepEqual(result.exact.seeded,[first])
  assert.deepEqual(result.exact.physical,[other,first])

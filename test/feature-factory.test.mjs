@@ -49,10 +49,12 @@ function visitSiblings(rebuild) {
     const second = yield* take
     yield* router.back
     const back = yield* take
+    const project = data(first, feature.project)
+    assert.equal(project?.title, "Project 41")
     return {
       visits: [first, second, back].map(snapshot => snapshot.location._tag),
       titles: [data(first, feature.activity), data(second, feature.notes), data(back, feature.activity)],
-      retained: [second, back].every(snapshot => data(snapshot, feature.project) === data(first, feature.project)),
+      retained: [second, back].every(snapshot => data(snapshot, feature.project) === project),
       foreignFrames: [first, second, back].map(snapshot => Option.isSome(matchFrame(snapshot, separateRenderer.project))),
       foreignData: [data(first, separateRenderer.activity), data(second, separateRenderer.notes), data(back, separateRenderer.activity)],
       events

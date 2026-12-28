@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {spawnSync} from "node:child_process"
-import {mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from "node:fs"
-import {createRequire} from "node:module"
-import {dirname,join,resolve} from "node:path"
+import {readFileSync} from "node:fs"
+import {join} from "node:path"
+import {coldConsumer,assertCompiles} from "./cold-consumer.mjs"
 import {fileURLToPath} from "node:url"
 import {Route,Router} from "@effect/ui"
 import {Context,Effect,Exit,Layer,Option,Queue,Schema,Scope,Stream} from "effect"
@@ -13,8 +13,6 @@ import {withRouteResult} from "effect-ui-route-tree/server"
 
 const root=fileURLToPath(new URL("../",import.meta.url))
 const readme=readFileSync(join(root,"README.md"),"utf8")
-const typescript=createRequire(import.meta.url).resolve("typescript/package.json")
-const tsc=resolve(dirname(typescript),JSON.parse(readFileSync(typescript,"utf8")).bin.tsc)
 
 function snippet(title){
  const section=readme.split(`\n## ${title}\n`)[1]?.split("\n## ")[0]
@@ -23,25 +21,19 @@ function snippet(title){
  return code
 }
 
-function coldConsumer(body){
- const dir=mkdtempSync(join(root,"dist",".readme-consumer-"))
- try{
-  writeFileSync(join(dir,"package.json"),JSON.stringify({name:"readme-consumer",private:true,type:"module"}))
-  mkdirSync(join(dir,"node_modules"))
-  symlinkSync(root,join(dir,"node_modules","effect-ui-route-tree"),"junction")
-  const file=(name,text)=>{const path=join(dir,`${name}.mts`);writeFileSync(path,text);return path}
-  const compile=(path,exact=true,...related)=>spawnSync(process.execPath,[tsc,"--ignoreConfig","--noEmit","--strict","--noUncheckedIndexedAccess",
-   "--exactOptionalPropertyTypes",String(exact),"--skipLibCheck","--verbatimModuleSyntax","--target","ES2023",
-   "--module","NodeNext","--moduleResolution","NodeNext",path,...related],{cwd:dir,encoding:"utf8"})
-  body({file,compile,dir})
- }finally{rmSync(dir,{recursive:true,force:true})}
+function runSuccessfully(dir,path){
+ const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
+ assert.ifError(result.error)
+ assert.equal(result.status,0,result.stdout+result.stderr)
+ return result
 }
-// Share one compiler program per mode for valid .mts modules in the same consumer.
-// Expected type errors still compile alone so each diagnostic has a single source.
-function assertCompiles(compile,path,...related){
+
+function assertDiagnostics(compile,path,...patterns){
  for(const exact of [true,false]){
-  const result=compile(path,exact,...related)
-  assert.equal(result.status,0,result.stdout+result.stderr)
+  const result=compile(path,exact)
+  assert.ifError(result.error)
+  assert.ok(result.status>0,result.stdout+result.stderr)
+  for(const pattern of patterns)assert.match(result.stdout+result.stderr,pattern)
  }
 }
 
@@ -51,8 +43,7 @@ test("the live-sections recipe refreshes only Activity under an external project
  assert.notEqual(wrong,code,"the negative must change the target ID")
  const negative=file("desk-wrong-section",wrong)
  assertCompiles(compile,path,negative)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  const {events,...outcome}=JSON.parse(result.stdout)
  assert.deepEqual(outcome,{receipt:"Ready",denied:"Failed",issue:"Forbidden",notesValue:"Coastal survey: notes",notesStable:true,sameEntry:true})
  for(const [event,count] of [["guard:project",1],["open:project",1],["guard:notes",1],["open:notes",1],["close:notes",1],
@@ -62,6 +53,19 @@ test("the live-sections recipe refreshes only Activity under an external project
  assert.notEqual(rejected.status,0)
  assert.match(rejected.stderr,/Activity refresh ended: Rejected/)
 }))
+
+function assertMismatch(result,actual,expected){
+ assert.ifError(result.error)
+ assert.equal(result.status,1,result.stderr)
+ const details=result.stderr.match(/^Error: (\{.+\})$/m)
+ assert.ok(details,result.stderr)
+ assert.deepEqual(JSON.parse(details[1]),{actual,expected})
+}
+
+test("an edition in the child filename cannot stand in for a failed route comparison",()=>{
+ const error={status:1,stderr:"Error: unrelated\n    at stale-edition.mts:1:1"}
+ assert.throws(()=>assertMismatch(error,9,2),assert.AssertionError)
+})
 
 test("parent filter deep links preserve each sibling's required child search",()=>coldConsumer(({file,compile,dir})=>{
  const code=readFileSync(join(root,"test/parent-filter-case.mts"),"utf8"),path=file("parent-filter",code)
@@ -75,14 +79,8 @@ test("parent filter deep links preserve each sibling's required child search",()
  assert.deepEqual(JSON.parse(primary),{values,opened:["7:open","7:all","7:open","7:all","7:open"],reads:values})
  assert.equal(holdout,"archive link holdout passed")
  const wrong=file("parent-filter-wrong-sibling",code.replace(/^\/\/ @ts-expect-error.*$/m,""))
- for(const exact of [true,false]){
-  const error=compile(wrong,exact)
-  assert.notEqual(error.status,0)
-  assert.match(error.stdout+error.stderr,/Review[\s\S]*Report/)
- }
- const failure=run(lost)
- assert.notEqual(failure.status,0)
- assert.match(failure.stderr,/edition/)
+ assertDiagnostics(compile,wrong,/Review[\s\S]*Report/)
+ assertMismatch(run(lost),"/project/7/report?edition=1","/project/7/report?edition=9")
 }))
 
 test("buffered Node responses preserve tagged route errors and render independent fallbacks after cleanup",()=>coldConsumer(({file,compile,dir})=>{
@@ -96,11 +94,7 @@ test("buffered Node responses preserve tagged route errors and render independen
   events:["open:7","render:7","close:7","open:0","close:0","fallback+NotFound","fallback-NotFound","open:Été","close:Été","fallback+Unavailable","fallback-Unavailable"]
  })
  const wrong=file("server-fallback-negative",code.replace(/^\s*\/\/ @ts-expect-error.*$/m,""))
- for(const exact of [true,false]){
-  const error=compile(wrong,exact)
-  assert.notEqual(error.status,0)
-  assert.match(error.stdout+error.stderr,/Property 'snapshot' does not exist on type 'Failure'/)
- }
+ assertDiagnostics(compile,wrong,/Property 'snapshot' does not exist on type 'Failure'/)
 }))
 
 test("nested dependent Layers close their service requirements after admission",()=>coldConsumer(({file,compile,dir})=>{
@@ -113,22 +107,17 @@ test("nested dependent Layers close their service requirements after admission",
  assert.equal(result.status,0,result.stdout+result.stderr)
  assert.deepEqual(JSON.parse(result.stdout),{values:[["7/7:2",null],[null,"8:ga"]],events:["catalog+7","detail+2","detail-2","catalog-7","catalog+8","catalog-8"]})
  const wrong=file("dependent-layer-negative",code.replaceAll(/^\/\/ @ts-expect-error.*$/gm,""))
- for(const exact of [true,false]){
-  const error=compile(wrong,exact)
-  assert.notEqual(error.status,0)
-  const diagnostics=error.stdout+error.stderr
-  assert.match(diagnostics,/Type 'External' is not assignable to type 'never'/)
-  assert.match(diagnostics,/Type '"Team"' is not assignable to type '"Archive"'/)
-  assert.match(diagnostics,/Type 'Detail' is not assignable to type 'never'/)
- }
+ assertDiagnostics(compile,wrong,
+  /Type 'External' is not assignable to type 'never'/,
+  /Type '"Team"' is not assignable to type '"Archive"'/,
+  /Type 'Detail' is not assignable to type 'never'/)
 }))
 
 test("the documented independent features keep the same local segment label and exact frame ownership",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Embed independent feature sections")
  const path=file("features",code)
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{
   first:[{tag:"Matched",own:"Team 7",other:null},{tag:"Outside",host:"Team"}],
   second:[{tag:"Outside",host:"Personal"},{tag:"Matched",own:"Personal 7",other:null}],
@@ -172,8 +161,7 @@ test("holdout: two native subsets with overlapping path shapes observe only the 
 test("nested rest routes retain their owner, honor literal siblings and use canonical suffixes",()=>coldConsumer(({file,compile,dir})=>{
  const path=file("splat",readFileSync(join(root,"test","splat-case.mts"),"utf8"))
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(result.stdout.trim().split("\n").map(line=>JSON.parse(line)),[
   {nested:false,root:"/project/7/files",canonical:"/project/7/files/%C3%89t%C3%A9/%E6%97%A5",reads:["","Été/日","a/b","a/b"],indexReads:["7"],owners:["7"],encodedSlash:"a/",terminalReprint:"/project/7/files/a",wrongSiblingTag:"Index",malformed:"None"},
   {nested:true,root:"/archive/west/docs",canonical:"/archive/west/docs/%E6%96%87%E6%9B%B8/%C3%89t%C3%A9",reads:["","文書/Été","a/b","a/b"],indexReads:["west"],owners:["west"],encodedSlash:"a/",terminalReprint:"/archive/west/docs/a",wrongSiblingTag:"Index",malformed:"None"}
@@ -216,38 +204,42 @@ void bad
 console.log(JSON.stringify({rejected,report:print(choose(false)),audit:print(choose(true)),holdoutRejected,entry:libraryPrint(libraryChoose(false)),summary:libraryPrint(libraryChoose(true))}))
 `
  const path=file("paired-codecs",code);assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{rejected:true,report:"/project/7/report?context=team&edition=2",audit:"/project/7/audit?edition=2",holdoutRejected:true,entry:"/shelf/%C3%89t%C3%A9/entry?lang=ga",summary:"/shelf/%C3%89t%C3%A9/summary"})
 }))
 
 function anchors(html){
- return [...html.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map(([,attrs,label])=>({label,
-  href:attrs.match(/\bhref="([^"]*)"/)?.[1],current:attrs.match(/\baria-current="([^"]*)"/)?.[1]??null}))
+ return [...html.matchAll(/<a(?=\s|>)([^>]*)>([^<]*)<\/a>/g)].map(([,attrs,label])=>({label,
+  href:attrs.match(/\shref="([^"]*)"/)?.[1],current:attrs.match(/\saria-current="([^"]*)"/)?.[1]??null}))
 }
 test("the documented native anchors distinguish exact report from containing project section",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Mark current navigation links")
  const path=file("links",code)
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  const documents=JSON.parse(result.stdout)
  const expected=(section,leaf)=>[
   {label:"Project 41",href:"/projects/41",current:section===41?"location":null},
   {label:"Project 42",href:"/projects/42",current:section===42?"location":null},
   {label:"Edition 7",href:"/projects/41/report?edition=7",current:leaf===7?"page":null},
   {label:"Edition 8",href:"/projects/41/report?edition=8",current:leaf===8?"page":null}]
- assert.deepEqual(documents.map(anchors),[expected(41,7),expected(41,8),expected(42,0)])
- for(const html of documents){
-  assert.match(html,/<nav\b[^>]*aria-label="Project sections"/)
-  assert.match(html,/<nav\b[^>]*aria-label="Report editions"/)
+ function checkLinks(html,links){
+  assert.deepEqual(anchors(html),links)
+  assert.match(html,/<nav(?=\s)[^>]*\saria-label="Project sections"/)
+  assert.match(html,/<nav(?=\s)[^>]*\saria-label="Report editions"/)
   assert.equal((html.match(/<a\b/g)||[]).length,4)
   assert.doesNotMatch(html,/<a\b[^>]*\b(?:onclick|role=|target=)/i)
  }
+ const states=[expected(41,7),expected(41,8),expected(42,0)]
+ assert.equal(documents.length,states.length)
+ documents.forEach((html,i)=>checkLinks(html,states[i]))
+ for(const name of ["href","aria-current","aria-label"]){
+  const missing=documents[0].replaceAll(" "+name+"="," data-"+name+"=")
+  assert.throws(()=>checkLinks(missing,states[0]),assert.AssertionError)
+ }
  const wrong=code.replace('routes.print(current) === routes.print(target)','current._tag === target._tag')
  assert.notEqual(wrong,code)
- const negative=spawnSync(process.execPath,[file("tag-only",wrong)],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(negative.status,0,negative.stdout+negative.stderr)
+ const negative=runSuccessfully(dir,file("tag-only",wrong))
  assert.equal(anchors(JSON.parse(negative.stdout)[0]).filter(a=>a.current==="page").length,2,"tag-only comparison must reveal two falsely current editions")
 }))
 
@@ -267,7 +259,7 @@ test("the typed search retention example preserves only permitted filters and na
   {canonical:"/project/7/report/A?filter=open&edition=2",defaultCanonical:"/project/7/report/B?edition=3",back:"/project/7/list?edition=9",reads:["A:2","B:3"],invalid:"NotFound"},
   {holdout:"/archive/%C3%89t%C3%A9/entry/new?language=ga&revision=4",default:"/archive/%C3%89t%C3%A9/entry/new?revision=4",back:"/archive/%C3%89t%C3%A9?language=ga&draft=old",malformed:"NotFound"}
  ])
- const rejected=run(stale);assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/edition/)
+ assertMismatch(run(stale),{filter:"open",edition:9,panel:"main"},{filter:"open",edition:2,panel:"main"})
 }))
 
 test("holdout: base-prefixed archive links compare normalized search and the decoded shelf key",()=>coldConsumer(({file,compile,dir})=>{
@@ -309,8 +301,7 @@ console.log(JSON.stringify(html))
 `
  const path=file("archive-links",code)
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  const [summer,winter]=JSON.parse(result.stdout).map(anchors)
  assert.deepEqual(summer,[
   {label:"Summer",href:"/library/shelves/%C3%89t%C3%A9",current:"location"},
@@ -324,8 +315,7 @@ test("the documented route-owned service is retained across child links and disp
  const code=snippet("Provide a route-owned service")
  const path=file("provider",code)
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{activity:"Project 41 edition 7",review:"Project 41 review ga",other:"Project 42 review ga",providerAdmitted:true,opened:[41,42],closed:[41,42]})
  const misplaced=code.replace('fromDeps(source, "review"','fromDeps(undefined, "review"')
  assert.notEqual(misplaced,code)
@@ -360,8 +350,7 @@ test("the documented server recipe keeps a borrowed handle alive through body co
  assert.notEqual(escaped,code)
  const misuse=file("escaped",escaped)
  assertCompiles(compile,path,misuse)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{buffered:"Report A",streamed:["Report B"],releases:["A","B"]})
  const rejected=spawnSync(process.execPath,[misuse],{cwd:dir,encoding:"utf8",timeout:5000})
  assert.notEqual(rejected.status,0)
@@ -371,8 +360,7 @@ test("the documented server recipe keeps a borrowed handle alive through body co
 test("the Web response body owns its route scope until cancel, EOF, producer failure or abort",()=>coldConsumer(({file,compile,dir})=>{
  const path=file("webstream",readFileSync(join(root,"test","webstream-case.mts"),"utf8"))
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{opened:["A","B","C","D","E"],closed:["A","B","C","D","E"],
   chunks:["A:1","B:1","B:2","C:1","D:1"],failure:"Error: producer failed",misuse:"Error: Closed handle"})
 }))
@@ -387,36 +375,25 @@ test("the Describe a branch recipe reloads the keyed child, retains the project 
  const stalePath=file("describe-constant-key",constant+"\n"+probe)
  const holdout=file("survey-holdout",readFileSync(join(root,"test/describe-branch-holdout.mts"),"utf8"))
  assertCompiles(compile,path,stalePath,holdout)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  const observed=JSON.parse(result.stdout)
  assert.deepEqual(observed,{href:"/projects/41/activity/1",
   visited:["/projects/41/activity/1","/projects/41/activity/2","/projects/41","/projects/41/activity/2","/projects/42/activity/2"],
   lines:[1,2,null,2,2],shared:true,downloadWhileRetained:"41",released:true,newDownload:"42",
   denial:"Forbidden",owner:"project",noParent:true,noChild:true})
- const stale=spawnSync(process.execPath,[stalePath],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(stale.status,0,stale.stdout+stale.stderr)
+ const stale=runSuccessfully(dir,stalePath)
  assert.deepEqual(JSON.parse(stale.stdout),{...observed,lines:[1,1,null,2,2]})
  const wrongParent=code.replace("load: (line, downloadUrl) =>","load: (line, downloadUrl: number) =>")
  assert.notEqual(wrongParent,code,"the type control must annotate the parent value")
  const wrongParentPath=file("describe-wrong-parent",wrongParent)
- for(const exact of [true,false]){
-  const rejected=compile(wrongParentPath,exact)
-  assert.notEqual(rejected.status,0)
-  assert.match(rejected.stdout+rejected.stderr,/Type 'string' is not assignable to type 'number'/)
- }
+ assertDiagnostics(compile,wrongParentPath,/Type 'string' is not assignable to type 'number'/)
  const misuse=code.replace(/const select = routes\.match\(\{[\s\S]*?\}\)/,
   'const select = (route: typeof routes.Type) => atRoute(route, route._tag === "Activity" ? activity : project)')
  assert.notEqual(misuse,code,"the negative must replace the documented selector")
  const wrong=file("describe-uncorrelated",misuse)
- for(const exact of [true,false]){
-  const rejected=compile(wrong,exact)
-  assert.notEqual(rejected.status,0)
-  assert.match(rejected.stdout+rejected.stderr,/TS2345/)
-  assert.match(rejected.stdout+rejected.stderr,/Type '"Project"' is not assignable to type '"Activity"'/)
- }
- const checked=spawnSync(process.execPath,[holdout],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(checked.status,0,checked.stdout+checked.stderr)
+ assertDiagnostics(compile,wrong,/TS2345/,
+  /Type '"Project"' is not assignable to type '"Activity"'/)
+ const checked=runSuccessfully(dir,holdout)
  assert.deepEqual(JSON.parse(checked.stdout).events,["guard:Été","open:Été","read:Été:7:deep","close:Été","guard:closed","guard:Été","open:Été","close:Été"])
 }))
 
@@ -424,8 +401,7 @@ test("the documented scoped recovery recipe runs and a RouteIssue is not a Retry
  const code=snippet("Recover a failed nested loader")
  const path=file("recover",code)
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{
   failure:"Unavailable",owner:"activity",projectWhileFailed:"Project 41",receipt:"Ready",
   activity:"Activity for Project 41",parentReads:1,activityReads:2,stale:"Rejected"
@@ -440,8 +416,7 @@ test("the documented scoped recovery recipe runs and a RouteIssue is not a Retry
 test("mixed leaf failures select a retry ticket for the current visit and keep independent notes loaded",()=>coldConsumer(({file,compile,dir})=>{
  const path=file("leaf-repair",readFileSync(join(root,"test","leaf-repair-case.mts"),"utf8"))
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  const cases=result.stdout.trim().split("\n").map(line=>JSON.parse(line))
  assert.equal(cases.length,2)
  for(const [i,outcome] of cases.entries()){
@@ -476,8 +451,7 @@ test("holdout: retrying a failed ancestor admits its descendant only after recov
 test("the missing nested record recipe keeps its shell and routes unmatched or invalid URLs to the host",()=>coldConsumer(({file,compile,dir})=>{
  const path=file("missing",snippet("Show a missing nested record"))
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{missing:{view:"MissingReport",parent:"Project 41",retry:false,back:"/projects/41"},unmatched:{view:"NotFound"},malformed:{view:"NotFound"}})
 }))
 
@@ -522,8 +496,7 @@ test("snapshot metadata follows only presentable nested frames and rejects respo
 test("the search correction recipe narrows before I/O and keys by record and edition",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Offer a search correction view"),path=file("search-correction",code)
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{views:[{_tag:"Report",title:"Report 7, edition 2"},{_tag:"Report",title:"Report 8, edition 2"},{_tag:"InvalidSearch"},{_tag:"InvalidSearch"},"NotFound","NotFound"],reads:["Report 7, edition 2","Report 8, edition 2"]})
  const misuse=code.replace("readReport(id, edition)","readReport(id, String(edition))")
  assert.notEqual(misuse,code)
@@ -553,8 +526,7 @@ test("the documented blocked navigation recipe resumes only after confirmation, 
  const code=snippet("Resume a blocked navigation")
  const path=file("resume",code)
  assertCompiles(compile,path)
- const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(result.status,0,result.stdout+result.stderr)
+ const result=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(result.stdout),{
   blocked:"blocked",unchanged:true,whileBlocked:{editorReads:1,editorReleases:0,reviewReads:0},
   resumed:"navigated",newVisit:true,receipt:"Ready",editorReads:1,editorReleases:1,reviewReads:1
@@ -567,8 +539,7 @@ test("the documented blocked navigation recipe resumes only after confirmation, 
  assert.match(rejected.stdout+rejected.stderr,/force/)
  const stale=code.replace("if (router.location().seq !== proposal.from", "editRevision++\n  if (router.location().seq !== proposal.from")
  assert.notEqual(stale,code)
- const staleResult=spawnSync(process.execPath,[file("stale",stale)],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(staleResult.status,0,staleResult.stdout+staleResult.stderr)
+ const staleResult=runSuccessfully(dir,file("stale",stale))
  assert.deepEqual(JSON.parse(staleResult.stdout),{status:"Stale",editorReads:1,editorReleases:0,reviewReads:0})
 }))
 
@@ -705,20 +676,15 @@ console.log(JSON.stringify(result))
 
 test("before: the core Boundary type does not carry an observed Retry ticket",()=>coldConsumer(({file,compile})=>{
  const baseline=file("core-boundary",`import type {Boundary} from "effect-ui-route-tree"\nexport const help=(b:Boundary)=>b._tag==="Failed"?b.retry:undefined`)
- for(const exact of [true,false]){
-  const result=compile(baseline,exact)
-  assert.notEqual(result.status,0)
-  assert.match(result.stdout+result.stderr,/TS2339/)
-  assert.match(result.stdout+result.stderr,/retry/)
- }
+ assertDiagnostics(compile,baseline,/TS2339/,
+  /retry/)
 }))
 
 test("primary: documented typed boundary helper selects a pending detail and dispatches its exact Retry",()=>coldConsumer(({file,compile,dir})=>{
  const code=snippet("Render the owning pending or failure boundary")
  const path=file("detail-recovery",code+"\n"+boundaryPrimary)
  assertCompiles(compile,path)
- const run=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
- assert.equal(run.status,0,run.stdout+run.stderr)
+ const run=runSuccessfully(dir,path)
  assert.deepEqual(JSON.parse(run.stdout),{pending:{_tag:"Pending",segment:"detail",indicator:"shown"},owner:"Project 41",guardAdmitted:true,
   failed:{tag:"Retryable",segment:"detail",message:"Read unavailable"},parentWhileFailed:"Project 41",receipt:"Ready",value:"Report 41",parentReads:1,detailReads:2,stale:"Rejected"})
 }))
@@ -733,8 +699,7 @@ test("holdout: an ancestor's matching reason and a generic child Unavailable do 
  const archive=fixture("archive",code), missingOwner=fixture("missing-owner",noOwner), missingReason=fixture("missing-reason",tagOnly)
  assertCompiles(compile,archive,missingOwner,missingReason)
  const run=path=>{
-  const result=spawnSync(process.execPath,[path],{cwd:dir,encoding:"utf8",timeout:5000})
-  assert.equal(result.status,0,result.stdout+result.stderr)
+  const result=runSuccessfully(dir,path)
   return JSON.parse(result.stdout)
  }
  const correct=run(archive)

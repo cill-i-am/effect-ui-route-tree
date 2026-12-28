@@ -48,7 +48,7 @@ export async function crossPath(mutate=false){
  const root=(id:string)=>d.root(id,()=>id,()=>Effect.acquireRelease(Effect.sync(()=>{reads.push(id);return id}),n=>Effect.sync(()=>releases.push(n))))
  const editor=root("edit"),review=root("review"),home=root("home"),other=root("other")
  const select=routes.match({Home:r=>atRoute(r,home),Edit:r=>atRoute(r,editor),Review:r=>atRoute(r,review),Other:r=>atRoute(r,other)})
- return Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+ const state=await Effect.runPromise(Effect.scoped(Effect.gen(function*(){
   const router=yield* Router.Router,owner=yield* Effect.scope,events=yield* Queue.unbounded<Snapshot<typeof routes.Type>>()
   yield* router.push(routes.Edit({params:{id:41}}));yield* router.push(routes.Review({params:{id:41}}));yield* router.back
   const section=yield* shareRefreshableSection(routes,select)
@@ -72,15 +72,14 @@ export async function crossPath(mutate=false){
   const index=history.index()
   history.go(-1);const afterPhysicalBack=[history.index(),router.location().seq]
   history.go(1);const afterPhysicalForward=[history.index(),router.location().seq]
-  const kept=[...reads]
+  const kept=[...reads],releasedWhileBlocked=[...releases]
   revision++ // The save acknowledgement must not discard this newer draft.
   yield* Deferred.succeed(complete,undefined)
   const result=yield* Fiber.join(save)
   if(result==="navigated")yield* Queue.take(events)
-  const state={first,second,back,forward,index,afterPhysicalBack,afterPhysicalForward,from:proposal.from,kept,result,attempts,href:router.location().url,blocked:router.blocked()}
-  if(!mutate){assert([first,second,back,forward].every(x=>x==="blocked"),"command escaped dirty block");assert(afterPhysicalBack[0]===index&&afterPhysicalForward[0]===index&&afterPhysicalBack[1]===proposal.from&&afterPhysicalForward[1]===proposal.from,"cross-path history escaped block");assert(result==="Stale"&&attempts===0&&state.href==="/edit/41"&&state.blocked,"stale save resumed navigation")}
-  return state
+  return {first,second,back,forward,index,afterPhysicalBack,afterPhysicalForward,from:proposal.from,kept,releasedWhileBlocked,releasedBeforeClose:[...releases],result,attempts,href:router.location().url,blocked:router.blocked()}
  })).pipe(Effect.provide(Router.memory({routes,history})),Effect.timeout("3 seconds")))
+ return {...state,releases}
 }
 
 export async function samePage(){
@@ -119,11 +118,7 @@ export async function samePage(){
   const newest=yield* Scope.fork(owner);yield* Scope.provide(router.block("edition-draft"),newest)
   yield* Deferred.succeed(complete,undefined)
   const result=yield* Fiber.join(save)
-  const state={commandBack,from:proposal.from,newSeq,returnSeq,reads:[...reads],releases:[...releases],result,attempts,href:router.location().url,blocked:router.blocked()}
-  assert(commandBack==="blocked"&&newSeq!==proposal.from&&returnSeq!==proposal.from,"native visit distinction missing")
-  assert(JSON.stringify(reads)===JSON.stringify([2,1,2])&&JSON.stringify(releases)===JSON.stringify([2,1]),"wrong editor ownership")
-  assert(result==="Stale"&&attempts===0&&state.blocked,"old save escaped replacement owner")
-  return state
+  return {commandBack,from:proposal.from,newSeq,returnSeq,reads:[...reads],releases:[...releases],result,attempts,href:router.location().url,blocked:router.blocked()}
  })).pipe(Effect.provide(Router.memory({routes,history})),Effect.timeout("3 seconds")))
 }
 

@@ -108,11 +108,9 @@ function sectionSource<U extends Router.Routes,R,R2>(
   let attempt=0,matchedSeq:number|undefined
   let outsideLocation:Router.Location|undefined
   let issued:{readonly id:string;readonly segment:string;readonly seq:number}|undefined
-  const native=router.changes.pipe(Stream.map(location=>{
-   return {location,command:undefined as RevalidationInput|undefined}
-  }))
-  const basic=options.revalidate?Stream.merge(native,options.revalidate.pipe(Stream.map(command=>({location:router.location(),command})))):native
   type Source={readonly location:Router.Location;readonly command:RevalidationInput|undefined;readonly receipt?:ReceiptRequest}
+  const native=router.changes.pipe(Stream.map((location):Source=>({location,command:undefined})))
+  const basic=options.revalidate?Stream.merge(native,options.revalidate.pipe(Stream.map(command=>({location:router.location(),command})))):native
   const requests:Stream.Stream<Source,never,R2>=port?Stream.merge(basic,port.requests.pipe(Stream.map(receipt=>({location:router.location(),command:receipt.command,receipt})))):basic
   const inputs=requests.pipe(Stream.map(({location,command,receipt}):Option.Option<Visit|{outside:Departure}>=>{
    if(receipt&&(!port?.owns(receipt)||receipt.seq!==location.seq)){port?.finish(receipt,"Abandoned");return Option.none()}
@@ -122,6 +120,8 @@ function sectionSource<U extends Router.Routes,R,R2>(
     // edit). Preserve admitted data and suppress exact Outside echoes, but
     // publish a different Outside location even at the same sequence.
     if(matchedSeq===location.seq||outsideLocation===location)return Option.none()
+    // Native locations have no writer ID. A matching replacement may be our
+    // own dispatch suspended after commit, so keep counting it toward the cap.
     if(expectedReplacement?.seq!==location.seq||location.action!=="replace"||
      expectedReplacement.url!==router.routes.print(location.route))hops=0
     expectedReplacement=undefined
@@ -198,6 +198,7 @@ function sectionSource<U extends Router.Routes,R,R2>(
     if(delivery.seq!==router.location().seq||delivery.attempt!==attempt)return Option.none()
     if("exit" in delivery)return publish(delivery.exit,delivery.seq,delivery.attempt)
     const s=delivery.snapshot,boundary=s.boundary
+    if(boundary._tag==="Ready")hops=0
     if(boundary._tag!=="Failed")return publish({_tag:"Matched",snapshot:{...s,boundary}},delivery.seq,delivery.attempt)
     let issue=boundary.issue
     if(issue._tag==="Redirect"){
